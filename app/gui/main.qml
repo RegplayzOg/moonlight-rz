@@ -20,17 +20,60 @@ ApplicationWindow {
 
     id: window
     width: 1280
-    height: 600
+    height: 720
+
+    readonly property color cBase: "#07080d"
+    readonly property color cPill: "#e6101116"
+    readonly property color cPillHover: "#1a1c24"
+    readonly property color cStroke: "#22252f"
+    readonly property color cText: "#ecebf3"
+    readonly property color cMuted: "#8b8ea0"
+    readonly property color cLavender: "#e7d6f5"
+    readonly property color cPink: "#f3d3e6"
+    readonly property color cIce: "#d5dcf6"
+    readonly property color cBlue: "#5b8cff"
+    readonly property color cGood: "#a8e6c1"
+    readonly property color cWarn: "#f3b8c8"
+    readonly property int pillRadius: 10
+    readonly property string monoFamily: "JetBrains Mono, Fira Code, DejaVu Sans Mono, monospace"
+
+    Material.theme: Material.Dark
+    Material.background: cBase
+    Material.foreground: cText
+    Material.accent: cLavender
+    Material.primary: "#101116"
+
+    FontLoader {
+        id: dotFont
+        source: "qrc:/data/ModeSeven.ttf"
+    }
+
+    background: Rectangle {
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#121a33" }
+            GradientStop { position: 0.45; color: "#0a0d1a" }
+            GradientStop { position: 1.0; color: "#05060a" }
+        }
+
+        Rectangle {
+            width: Math.max(parent.width, parent.height) * 0.55
+            height: width
+            radius: width / 2
+            x: parent.width * 0.18 - width / 2
+            y: -height * 0.35
+            opacity: 0.10
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#e9e4ff" }
+                GradientStop { position: 1.0; color: "#00e9e4ff" }
+            }
+        }
+    }
 
     // This function runs prior to creation of the initial StackView item
     function doEarlyInit() {
         // Override the background color to Material 2 colors for Qt 6.5+
         // in order to improve contrast between GFE's placeholder box art
         // and the background of the app grid.
-        if (SystemProperties.usesMaterial3Theme) {
-            Material.background = "#303030"
-        }
-
         SdlGamepadKeyNavigation.enable()
     }
 
@@ -110,6 +153,31 @@ ApplicationWindow {
         id: stackView
         anchors.fill: parent
         focus: true
+
+        pushEnter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: 320; easing.type: Easing.OutCubic }
+            }
+        }
+        pushExit: Transition {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 180; easing.type: Easing.InCubic }
+        }
+        popEnter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 1.03; to: 1; duration: 320; easing.type: Easing.OutCubic }
+            }
+        }
+        popExit: Transition {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 180; easing.type: Easing.InCubic }
+        }
+        replaceEnter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
+        }
+        replaceExit: Transition {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 160 }
+        }
 
         Component.onCompleted: {
             // Perform our early initialization before constructing
@@ -243,213 +311,125 @@ ApplicationWindow {
 
     header: ToolBar {
         id: toolBar
-        height: 60
-        anchors.topMargin: 5
-        anchors.bottomMargin: 5
+        height: 64
+        background: Item {}
 
-        Label {
-            id: titleLabel
-            visible: toolBar.width > 700
-            anchors.fill: parent
-            text: stackView.currentItem.objectName
-            font.pointSize: 20
-            elide: Label.ElideRight
-            horizontalAlignment: Qt.AlignHCenter
-            verticalAlignment: Qt.AlignVCenter
-        }
+        Rectangle {
+            id: leftPill
+            anchors.left: parent.left
+            anchors.leftMargin: 14
+            anchors.verticalCenter: parent.verticalCenter
+            height: 40
+            radius: window.pillRadius
+            color: window.cPill
+            width: leftRow.implicitWidth + 12
 
-        RowLayout {
-            spacing: 10
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            anchors.fill: parent
+            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-            NavigableToolButton {
-                // Only make the button visible if the user has navigated somewhere.
-                visible: stackView.depth > 1
+            RowLayout {
+                id: leftRow
+                anchors.left: parent.left
+                anchors.leftMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
 
-                iconSource: "qrc:/res/arrow_left.svg"
-
-                onClicked: goBack()
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            // This label will appear when the window gets too small and
-            // we need to ensure the toolbar controls don't collide
-            Label {
-                id: titleRowLabel
-                font.pointSize: titleLabel.font.pointSize
-                elide: Label.ElideRight
-                horizontalAlignment: Qt.AlignHCenter
-                verticalAlignment: Qt.AlignVCenter
-                Layout.fillWidth: true
-
-                // We need this label to always be visible so it can occupy
-                // the remaining space in the RowLayout. To "hide" it, we
-                // just set the text to empty string.
-                text: !titleLabel.visible ? stackView.currentItem.objectName : ""
-            }
-
-            Label {
-                id: versionLabel
-                visible: stackView.currentItem instanceof SettingsView
-                text: qsTr("Version %1").arg(SystemProperties.versionString)
-                font.pointSize: 12
-                horizontalAlignment: Qt.AlignRight
-                verticalAlignment: Qt.AlignVCenter
-            }
-
-            NavigableToolButton {
-                id: discordButton
-                visible: SystemProperties.hasBrowser &&
-                         stackView.currentItem instanceof SettingsView
-
-                iconSource: "qrc:/res/discord.svg"
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Join our community on Discord")
-
-                // TODO need to make sure browser is brought to foreground.
-                onClicked: Qt.openUrlExternally("https://moonlight-stream.org/discord");
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                id: addPcButton
-                visible: stackView.currentItem instanceof PcView
-
-                iconSource:  "qrc:/res/ic_add_to_queue_white_48px.svg"
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Add PC manually") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
-
-                Shortcut {
-                    id: newPcShortcut
-                    sequence: StandardKey.New
-                    onActivated: addPcButton.clicked()
-                }
-
-                onClicked: {
-                    addPcDialog.open()
-                }
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                property string browserUrl: ""
-
-                id: updateButton
-
-                iconSource: "qrc:/res/update.svg"
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered || visible
-
-                // Invisible until we get a callback notifying us that
-                // an update is available
-                visible: false
-
-                onClicked: {
-                    if (SystemProperties.hasBrowser) {
-                        Qt.openUrlExternally(browserUrl);
+                NavigableToolButton {
+                    visible: stackView.depth > 1
+                    iconSource: "qrc:/res/arrow_left.svg"
+                    onClicked: goBack()
+                    Keys.onDownPressed: {
+                        stackView.currentItem.forceActiveFocus(Qt.TabFocus)
                     }
                 }
 
-                function updateAvailable(version, url)
-                {
-                    ToolTip.text = qsTr("Update available for Moonlight: Version %1").arg(version)
-                    updateButton.browserUrl = url
-                    updateButton.visible = true
-                }
-
-                Component.onCompleted: {
-                    AutoUpdateChecker.onUpdateAvailable.connect(updateAvailable)
-                    AutoUpdateChecker.start()
-                }
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                Label {
+                    text: stackView.currentItem ? stackView.currentItem.objectName.toUpperCase() : ""
+                    font.family: dotFont.name
+                    font.pixelSize: 17
+                    font.letterSpacing: 1.5
+                    color: window.cText
+                    leftPadding: stackView.depth > 1 ? 0 : 8
+                    rightPadding: 8
+                    Layout.maximumWidth: toolBar.width / 2
+                    elide: Label.ElideRight
                 }
             }
+        }
 
-            NavigableToolButton {
-                id: helpButton
-                visible: SystemProperties.hasBrowser
+        Rectangle {
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            anchors.verticalCenter: parent.verticalCenter
+            height: 40
+            radius: window.pillRadius
+            color: window.cPill
+            width: rightRow.implicitWidth + 12
 
-                iconSource: "qrc:/res/question_mark.svg"
+            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Help") + (helpShortcut.nativeText ? (" ("+helpShortcut.nativeText+")") : "")
+            RowLayout {
+                id: rightRow
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
 
-                Shortcut {
-                    id: helpShortcut
-                    sequence: StandardKey.HelpContents
-                    onActivated: helpButton.clicked()
+                Label {
+                    id: versionLabel
+                    visible: stackView.currentItem instanceof SettingsView
+                    text: "v" + SystemProperties.versionString
+                    font.family: window.monoFamily
+                    font.pixelSize: 12
+                    color: window.cMuted
+                    leftPadding: 8
                 }
 
-                // TODO need to make sure browser is brought to foreground.
-                onClicked: Qt.openUrlExternally("https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide");
+                NavigableToolButton {
+                    id: addPcButton
+                    visible: stackView.currentItem instanceof PcView
+                    iconSource: "qrc:/res/ic_add_to_queue_white_48px.svg"
+                    accent: window.cBlue
 
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
+                    ToolTip.delay: 800
+                    ToolTip.timeout: 3000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Add PC manually") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
 
-            NavigableToolButton {
-                // TODO: Implement gamepad mapping then unhide this button
-                visible: false
+                    Shortcut {
+                        id: newPcShortcut
+                        sequence: StandardKey.New
+                        onActivated: addPcButton.clicked()
+                    }
 
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Gamepad Mapper")
+                    onClicked: addPcDialog.open()
 
-                iconSource: "qrc:/res/ic_videogame_asset_white_48px.svg"
-
-                onClicked: navigateTo("qrc:/gui/GamepadMapper.qml", GamepadMapper)
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                id: settingsButton
-
-                iconSource:  "qrc:/res/settings.svg"
-
-                onClicked: navigateTo("qrc:/gui/SettingsView.qml", SettingsView)
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                    Keys.onDownPressed: {
+                        stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                    }
                 }
 
-                Shortcut {
-                    id: settingsShortcut
-                    sequence: StandardKey.Preferences
-                    onActivated: settingsButton.clicked()
-                }
+                NavigableToolButton {
+                    id: settingsButton
+                    iconSource: "qrc:/res/settings.svg"
+                    accent: window.cLavender
 
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Settings") + (settingsShortcut.nativeText ? (" ("+settingsShortcut.nativeText+")") : "")
+                    onClicked: navigateTo("qrc:/gui/SettingsView.qml", SettingsView)
+
+                    Keys.onDownPressed: {
+                        stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                    }
+
+                    Shortcut {
+                        id: settingsShortcut
+                        sequence: StandardKey.Preferences
+                        onActivated: settingsButton.clicked()
+                    }
+
+                    ToolTip.delay: 800
+                    ToolTip.timeout: 3000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Settings") + (settingsShortcut.nativeText ? (" ("+settingsShortcut.nativeText+")") : "")
+                }
             }
         }
     }
