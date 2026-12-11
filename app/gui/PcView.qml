@@ -15,9 +15,9 @@ CenteredGridView {
     id: pcGrid
     focus: true
     activeFocusOnTab: true
-    topMargin: 20
-    bottomMargin: 5
-    cellWidth: 310; cellHeight: 330;
+    topMargin: 28
+    bottomMargin: 10
+    cellWidth: 264; cellHeight: 204;
     objectName: qsTr("Computers")
 
     Component.onCompleted: {
@@ -96,9 +96,11 @@ CenteredGridView {
         Label {
             height: searchSpinner.height
             elide: Label.ElideRight
-            text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
-                                                  : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
-            font.pointSize: 20
+            text: StreamingPreferences.enableMdns ? qsTr("searching for hosts...")
+                                                  : qsTr("no hosts. add one with the + button.")
+            font.family: window.monoFamily
+            font.pixelSize: 15
+            color: window.cMuted
             verticalAlignment: Text.AlignVCenter
             wrapMode: Text.Wrap
         }
@@ -107,32 +109,80 @@ CenteredGridView {
     model: computerModel
 
     delegate: NavigableItemDelegate {
-        width: 300; height: 320;
+        id: pcTile
+        width: 248; height: 188;
         grid: pcGrid
+        padding: 0
 
         property alias pcContextMenu : pcContextMenuLoader.item
+        property bool lit: hovered || highlighted
 
-        Image {
-            id: pcIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            source: "qrc:/res/desktop_windows-48px.svg"
-            sourceSize {
-                width: 200
-                height: 200
+        opacity: 0
+        Component.onCompleted: opacity = 1
+        Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+
+        scale: pressed ? 0.97 : (lit ? 1.03 : 1.0)
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+        background: Rectangle {
+            radius: 14
+            color: pcTile.lit ? "#f0151720" : window.cPill
+            border.width: 1
+            border.color: pcTile.lit ? window.cLavender : window.cStroke
+            Behavior on color { ColorAnimation { duration: 180 } }
+            Behavior on border.color { ColorAnimation { duration: 180 } }
+        }
+
+        Rectangle {
+            id: statusChip
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.margins: 12
+            height: 22
+            radius: 6
+            width: statusText.implicitWidth + 16
+            color: model.statusUnknown ? "#1a1c24"
+                 : !model.online ? window.cWarn
+                 : !model.paired ? window.cIce
+                 : window.cLavender
+
+            Label {
+                id: statusText
+                anchors.centerIn: parent
+                font.family: window.monoFamily
+                font.pixelSize: 11
+                color: model.statusUnknown ? window.cMuted : "#0b0c10"
+                text: model.statusUnknown ? "..."
+                    : !model.online ? qsTr("offline")
+                    : !model.paired ? qsTr("pair")
+                    : qsTr("online")
             }
         }
 
         Image {
-            // TODO: Tooltip
+            id: pcIcon
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 38
+            source: "qrc:/res/desktop_windows-48px.svg"
+            sourceSize {
+                width: 84
+                height: 84
+            }
+            opacity: model.online ? 0.95 : 0.4
+            Behavior on opacity { NumberAnimation { duration: 200 } }
+        }
+
+        Image {
             id: stateIcon
             anchors.horizontalCenter: pcIcon.horizontalCenter
             anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: !model.online ? -18 : -16
+            anchors.verticalCenterOffset: -7
             visible: !model.statusUnknown && (!model.online || !model.paired)
             source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
             sourceSize {
-                width: !model.online ? 75 : 70
-                height: !model.online ? 75 : 70
+                width: 30
+                height: 30
             }
         }
 
@@ -140,23 +190,28 @@ CenteredGridView {
             id: statusUnknownSpinner
             anchors.horizontalCenter: pcIcon.horizontalCenter
             anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: -15
-            width: 75
-            height: 75
+            anchors.verticalCenterOffset: -7
+            width: 34
+            height: 34
             visible: model.statusUnknown
             running: visible
         }
 
         Label {
             id: pcNameText
-            text: model.name
+            text: model.name.toUpperCase()
 
-            width: parent.width
-            anchors.top: pcIcon.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.bottom: parent.bottom
-            font.pointSize: 30
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            anchors.bottomMargin: 16
+            font.family: dotFont.name
+            font.pixelSize: 19
+            font.letterSpacing: 1.5
+            color: window.cText
             horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
             elide: Text.ElideRight
         }
 
@@ -233,9 +288,8 @@ CenteredGridView {
                     errorDialog.open()
                 }
                 else if (model.paired) {
-                    // go to game view
                     var component = Qt.createComponent("AppView.qml")
-                    var appView = component.createObject(stackView, {"computerIndex": index, "objectName": model.name})
+                    var appView = component.createObject(stackView, {"computerIndex": index, "objectName": model.name, "autoDesktop": true})
                     stackView.push(appView)
                 }
                 else {

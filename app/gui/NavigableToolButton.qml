@@ -4,20 +4,30 @@ import QtQuick.Layouts 1.3
 
 ToolButton {
     property string iconSource
+    property color accent: "#e7d6f5"
 
+    id: btn
     activeFocusOnTab: true
 
     icon.source: iconSource
-    // Size the icon from the button's height rather than its background.
-    // Material's background spans the full button width when the content
-    // isn't square, so binding the icon to it feeds the button's width back
-    // into its own implicit width and the toolbar layout grows without bound.
-    icon.width: height / 2
-    icon.height: height / 2
+    icon.width: 18
+    icon.height: 18
+    icon.color: (hovered || activeFocus) ? "#0b0c10" : "#ecebf3"
 
-    // This determines the size of the Material highlight. We increase it
-    // from the default because we use larger than normal icons for TV readability.
-    Layout.preferredHeight: parent.height
+    implicitWidth: 32
+    implicitHeight: 28
+    Layout.preferredWidth: 32
+    Layout.preferredHeight: 28
+
+    background: Rectangle {
+        radius: 7
+        color: btn.pressed ? Qt.darker(btn.accent, 1.15)
+             : (btn.hovered || btn.activeFocus) ? btn.accent : "#1a1c24"
+        Behavior on color { ColorAnimation { duration: 160 } }
+    }
+
+    scale: pressed ? 0.94 : 1.0
+    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
     Keys.onReturnPressed: {
         clicked()
