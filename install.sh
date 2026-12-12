@@ -15,13 +15,13 @@ if command -v pacman >/dev/null 2>&1; then
     say "installing packages (pacman)"
     $SUDO pacman -S --needed --noconfirm base-devel git pkgconf qt6-base qt6-declarative qt6-svg qt6-wayland \
         sdl2 sdl2_ttf ffmpeg openssl opus libva libvdpau libpulse alsa-lib libdrm libxkbcommon \
-        wayland-protocols expat
+        wayland-protocols expat vulkan-headers
 elif command -v apt-get >/dev/null 2>&1; then
     say "installing packages (apt)"
     $SUDO apt-get update
     $SUDO apt-get install -y build-essential git pkg-config libegl1-mesa-dev libgl1-mesa-dev libopus-dev \
         libsdl2-dev libsdl2-ttf-dev libssl-dev libavcodec-dev libavformat-dev libswscale-dev libva-dev \
-        libvdpau-dev libxkbcommon-dev wayland-protocols libdrm-dev libexpat1-dev qt6-base-dev \
+        libvdpau-dev libvulkan-dev libxkbcommon-dev wayland-protocols libdrm-dev libexpat1-dev qt6-base-dev \
         qt6-base-dev-tools qt6-declarative-dev libqt6svg6-dev qt6-wayland qml6-module-qtquick-controls \
         qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript \
         qml6-module-qtquick-window qml6-module-qtquick
@@ -29,7 +29,7 @@ elif command -v dnf >/dev/null 2>&1; then
     say "installing packages (dnf)"
     $SUDO dnf install -y gcc-c++ make git pkgconf openssl-devel SDL2-devel SDL2_ttf-devel ffmpeg-free-devel \
         libva-devel libvdpau-devel opus-devel pulseaudio-libs-devel alsa-lib-devel libdrm-devel expat-devel \
-        qt6-qtbase-devel qt6-qtsvg-devel qt6-qtdeclarative-devel qt6-qtwayland
+        vulkan-headers qt6-qtbase-devel qt6-qtsvg-devel qt6-qtdeclarative-devel qt6-qtwayland
 else
     say "unknown distro: install Qt6 (base, declarative, svg, wayland), SDL2, SDL2_ttf, ffmpeg, openssl, opus, libva, libvdpau dev packages yourself, then re-run"
 fi
@@ -54,7 +54,12 @@ say "building with $QMAKE (takes a few minutes)"
 mkdir -p "$SRC/build"
 cd "$SRC/build"
 "$QMAKE" ../moonlight-qt.pro CONFIG+=release
-make -j"$(nproc)" release
+JOBS="$(nproc)"
+MEM_GB="$(awk '/MemTotal/ {print int($2/1048576)}' /proc/meminfo)"
+MAX_JOBS=$(( MEM_GB / 2 ))
+[ "$MAX_JOBS" -lt 1 ] && MAX_JOBS=1
+[ "$JOBS" -gt "$MAX_JOBS" ] && JOBS="$MAX_JOBS"
+make -j"$JOBS" release
 
 EXE="$(find "$SRC/build/app" -maxdepth 2 -type f -name moonlight -perm -u+x | head -n1)"
 if [ -z "$EXE" ]; then say "build finished but binary not found"; exit 1; fi
