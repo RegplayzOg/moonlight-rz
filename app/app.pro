@@ -167,6 +167,7 @@ macx {
 
 SOURCES += \
     backend/nvaddress.cpp \
+    backend/nvroute.cpp \
     backend/nvapp.cpp \
     cli/pair.cpp \
     main.cpp \
@@ -192,6 +193,10 @@ SOURCES += \
     streaming/input/mouse.cpp \
     streaming/input/reltouch.cpp \
     streaming/session.cpp \
+    streaming/clipboard/clipboardbackend.cpp \
+    streaming/clipboard/clipboardsync.cpp \
+    streaming/clipboard/cliptext.cpp \
+    streaming/clipboard/pastegate.cpp \
     streaming/audio/audio.cpp \
     streaming/audio/renderers/sdlaud.cpp \
     gui/computermodel.cpp \
@@ -209,6 +214,7 @@ SOURCES += \
 HEADERS += \
     SDL_compat.h \
     backend/nvaddress.h \
+    backend/nvroute.h \
     backend/nvapp.h \
     cli/pair.h \
     settings/compatfetcher.h \
@@ -230,6 +236,10 @@ HEADERS += \
     settings/streamingpreferences.h \
     streaming/input/input.h \
     streaming/session.h \
+    streaming/clipboard/clipboardbackend.h \
+    streaming/clipboard/clipboardsync.h \
+    streaming/clipboard/cliptext.h \
+    streaming/clipboard/pastegate.h \
     streaming/audio/renderers/renderer.h \
     streaming/audio/renderers/sdl.h \
     gui/computermodel.h \

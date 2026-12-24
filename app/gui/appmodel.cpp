@@ -1,5 +1,7 @@
 #include "appmodel.h"
 
+#include <QRegularExpression>
+
 #include <utility>
 
 AppModel::AppModel(QObject *parent)
@@ -54,6 +56,23 @@ int AppModel::getDirectLaunchAppIndex()
     for (int i = 0; i < m_VisibleApps.count(); i++) {
         if (m_VisibleApps[i].directLaunch) {
             return i;
+        }
+    }
+
+    return -1;
+}
+
+int AppModel::getDesktopAppIndex()
+{
+    static const QStringList desktopNames = { "desktop", "virtual desktop", "virtual display" };
+    static const QRegularExpression zeroWidth("[\\x{200B}-\\x{200D}\\x{2060}\\x{FEFF}]");
+
+    for (const QString& desktopName : desktopNames) {
+        for (int i = 0; i < m_VisibleApps.count(); i++) {
+            QString name = m_VisibleApps[i].name;
+            if (name.remove(zeroWidth).trimmed().toLower() == desktopName) {
+                return i;
+            }
         }
     }
 

@@ -7,6 +7,8 @@ import Session 1.0
 import SystemProperties 1.0
 
 Item {
+    id: streamSegue
+
     property Session session
     property string appName
     property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
@@ -34,8 +36,7 @@ Item {
     {
         // Hide the UI contents so the user doesn't
         // see them briefly when we pop off the StackView
-        stageSpinner.visible = false
-        stageLabel.visible = false
+        stageIndicator.visible = false
         hintText.visible = false
 
         // Hide the window now that streaming has begun
@@ -168,26 +169,23 @@ Item {
             // This spinner is shown only after session.initialize() has completed
             // to prevent active animations from running during decoder probing,
             // which causes re-entrant event loop livelocks with libdecor-gtk.
-            stageSpinner.visible = true
+            stageIndicator.spinning = true
 
             // Don't wait unless we have toasts to display
             startSessionTimer.interval = 0
 
             // Display the toasts together in a vertical centered arrangement
-            var yOffset = 0
+            var yOffset = 12
             for (var i = 0; i < session.launchWarnings.length; i++) {
                 var text = session.launchWarnings[i]
                 console.warn(text)
 
                 // Show the tooltip for 3 seconds
-                var toast = Qt.createQmlObject('import QtQuick.Controls 2.2; ToolTip {}', parent, '')
-                toast.timeout = 3000
-                toast.text = text
-                toast.y += yOffset
+                var toast = toastComponent.createObject(streamSegue, {"text": text, "y": yOffset})
                 toast.visible = true
 
                 // Offset the next toast below the previous one
-                yOffset = toast.y + toast.padding + toast.height
+                yOffset = toast.y + toast.height + 8
 
                 // Allow an extra 500 ms for the tooltip's fade-out animation to finish
                 startSessionTimer.interval = toast.timeout + 500;
@@ -200,34 +198,39 @@ Item {
         sourceComponent: Item {}
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
+    Component {
+        id: toastComponent
 
-        BusyIndicator {
-            id: stageSpinner
-            running: visible
-            visible: false
+        ToolTip {
+            x: (streamSegue.width - width) / 2
+            width: Math.min(implicitWidth, streamSegue.width - 40)
+            timeout: 3000
+
+            background: Rectangle {
+                radius: window.pillRadius
+                color: "#151720"
+                border.width: 1
+                border.color: window.cStroke
+            }
         }
+    }
 
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            text: stageText
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    ConnectingIndicator {
+        id: stageIndicator
+        text: stageText
+        spinning: false
     }
 
     Label {
         id: hintText
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 50
+        anchors.bottomMargin: 28
         anchors.horizontalCenter: parent.horizontalCenter
-        font.pointSize: 18
-        verticalAlignment: Text.AlignVCenter
+        width: Math.max(0, parent.width - 40)
+        font.family: window.monoFamily
+        font.pixelSize: 14
+        color: window.cMuted
+        horizontalAlignment: Text.AlignHCenter
 
         wrapMode: Text.Wrap
     }

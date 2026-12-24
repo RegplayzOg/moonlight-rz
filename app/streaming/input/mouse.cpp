@@ -1,4 +1,5 @@
 #include "input.h"
+#include "streaming/clipboard/clipboardsync.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -84,10 +85,18 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
             button = BUTTON_RIGHT;
     }
 
+    if (m_Clipboard != nullptr && event->state == SDL_PRESSED) {
+        m_Clipboard->flush();
+    }
+
     LiSendMouseButtonEvent(event->state == SDL_PRESSED ?
                                BUTTON_ACTION_PRESS :
                                BUTTON_ACTION_RELEASE,
                            button);
+
+    if (m_Clipboard != nullptr && event->state == SDL_RELEASED) {
+        m_Clipboard->mouseReleased();
+    }
 }
 
 void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)

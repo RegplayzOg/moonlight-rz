@@ -1,4 +1,5 @@
 #include "streaming/session.h"
+#include "streaming/clipboard/clipboardsync.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -514,15 +515,21 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         m_KeysDown.remove(MAKE_KEYPRESS_STATE(keyCode, modifiers, flags));
     }
 
-    LiSendKeyboardEvent2(keyCode,
-                         event->state == SDL_PRESSED ?
-                             KEY_ACTION_DOWN : KEY_ACTION_UP,
-                         modifiers,
-                         flags);
+    char action = event->state == SDL_PRESSED ? KEY_ACTION_DOWN : KEY_ACTION_UP;
+    if (m_Clipboard != nullptr) {
+        m_Clipboard->key(keyCode, action, modifiers, flags);
+    }
+    else {
+        LiSendKeyboardEvent2(keyCode, action, modifiers, flags);
+    }
 }
 
 void SdlInputHandler::raiseAllKeys()
 {
+    if (m_Clipboard != nullptr) {
+        m_Clipboard->flush();
+    }
+
     if (m_KeysDown.isEmpty()) {
         return;
     }

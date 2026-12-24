@@ -13,6 +13,8 @@ void ComputerModel::initialize(ComputerManager* computerManager)
             this, &ComputerModel::handleComputerStateChanged);
     connect(m_ComputerManager, &ComputerManager::pairingCompleted,
             this, &ComputerModel::handlePairingCompleted);
+    connect(m_ComputerManager, &ComputerManager::addressCheckCompleted,
+            this, &ComputerModel::addressCheckCompleted);
 
     m_Computers = m_ComputerManager->getComputers();
 }
@@ -43,6 +45,27 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
         return computer->state == NvComputer::CS_UNKNOWN;
     case ServerSupportedRole:
         return computer->isSupportedServerVersion;
+    case RouteChoiceRole:
+        return NvRoute::choiceName(computer->routeChoice);
+    case KnownRouteKindsRole: {
+        QStringList kinds;
+        for (NvRoute::Kind kind : { NvRoute::Home, NvRoute::Tailscale, NvRoute::Internet }) {
+            for (const NvRoute& route : std::as_const(computer->knownRoutes)) {
+                if (NvRoute::classify(route.address.address()) == kind) {
+                    kinds.append(NvRoute::kindName(kind));
+                    break;
+                }
+            }
+        }
+        return kinds;
+    }
+    case ActiveRouteKindRole:
+        if (computer->state != NvComputer::CS_ONLINE || computer->activeAddress.isNull()) {
+            return QString();
+        }
+        return NvRoute::kindName(NvRoute::classify(computer->activeAddress.address()));
+    case UuidRole:
+        return computer->uuid;
     case DetailsRole: {
         QString state, pairState;
 
@@ -111,6 +134,10 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[StatusUnknownRole] = "statusUnknown";
     names[ServerSupportedRole] = "serverSupported";
     names[DetailsRole] = "details";
+    names[RouteChoiceRole] = "routeChoice";
+    names[KnownRouteKindsRole] = "knownRouteKinds";
+    names[ActiveRouteKindRole] = "activeRouteKind";
+    names[UuidRole] = "uuid";
 
     return names;
 }
@@ -178,6 +205,69 @@ void ComputerModel::renameComputer(int computerIndex, QString name)
     Q_ASSERT(computerIndex >= 0 && computerIndex < m_Computers.count());
 
     m_ComputerManager->renameHost(m_Computers[computerIndex], name);
+}
+
+void ComputerModel::setRouteChoice(int computerIndex, QString choice)
+{
+    Q_ASSERT(computerIndex >= 0 && computerIndex < m_Computers.count());
+
+    m_ComputerManager->setRouteChoice(m_Computers[computerIndex], NvRoute::choiceFromName(choice));
+}
+
+NvComputer* ComputerModel::findComputer(const QString& uuid) const
+{
+    for (NvComputer* computer : m_Computers) {
+        if (computer->uuid == uuid) {
+            return computer;
+        }
+    }
+
+    return nullptr;
+}
+
+QVariantList ComputerModel::knownAddresses(QString uuid) const
+{
+    QVariantList addresses;
+
+    NvComputer* computer = findComputer(uuid);
+    if (computer == nullptr) {
+        return addresses;
+    }
+
+    QReadLocker lock(&computer->lock);
+    for (const NvRoute& route : std::as_const(computer->knownRoutes)) {
+        QVariantMap entry;
+        entry["address"] = route.address.address();
+        entry["port"] = route.address.port();
+        entry["kind"] = NvRoute::kindName(NvRoute::classify(route.address.address()));
+        entry["manual"] = route.manual;
+        entry["active"] = computer->state == NvComputer::CS_ONLINE && computer->activeAddress == route.address;
+        addresses.append(entry);
+    }
+
+    return addresses;
+}
+
+void ComputerModel::checkAddress(QString uuid, QString address)
+{
+    NvComputer* computer = findComputer(uuid);
+    if (computer != nullptr) {
+        m_ComputerManager->checkHostAddress(computer, address);
+    }
+}
+
+bool ComputerModel::addAddress(QString uuid, QString address)
+{
+    NvComputer* computer = findComputer(uuid);
+    return computer != nullptr && m_ComputerManager->addHostAddress(computer, address);
+}
+
+void ComputerModel::removeAddress(QString uuid, QString address, int port)
+{
+    NvComputer* computer = findComputer(uuid);
+    if (computer != nullptr) {
+        m_ComputerManager->removeHostAddress(computer, NvAddress(address, port));
+    }
 }
 
 QString ComputerModel::generatePinString()

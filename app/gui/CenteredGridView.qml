@@ -2,15 +2,17 @@ import QtQuick 2.9
 import QtQuick.Controls 2.2
 
 GridView {
-    property int minMargin: 10
-    property real availableWidth: (parent.width - 2 * minMargin)
+    property int minMargin: 14
+    property int cellGap: 0
+    property real availableWidth: (parent.width - 2 * minMargin + cellGap)
     property int itemsPerRow: availableWidth / cellWidth
     property real horizontalMargin: itemsPerRow < count && availableWidth >= cellWidth ?
-                                        (availableWidth % cellWidth) / 2 : minMargin
+                                        Math.floor((parent.width - itemsPerRow * cellWidth + cellGap) / 2) : minMargin
 
     function updateMargins() {
         leftMargin = horizontalMargin
-        rightMargin = horizontalMargin
+        rightMargin = horizontalMargin - cellGap
+        contentX = -leftMargin
     }
 
     onHorizontalMarginChanged: {

@@ -2,6 +2,7 @@
 #include "settings/streamingpreferences.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
+#include "streaming/clipboard/clipboardsync.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -28,6 +29,8 @@
 #define SDL_CODE_GAMECONTROLLER_SET_MOTION_EVENT_STATE 103
 #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
+#define SDL_CODE_CLIPBOARD_SERVICE 106
+#define SDL_CODE_CLIPBOARD_GATE 107
 
 #include <openssl/rand.h>
 
@@ -41,6 +44,9 @@
 #include <QGuiApplication>
 #include <QCursor>
 #include <QScreen>
+#include <QClipboard>
+#include <QRandomGenerator>
+#include <QSettings>
 
 #include <math.h>
 #include <stdarg.h>
@@ -1196,6 +1202,16 @@ bool Session::validateLaunch(SDL_Window* testWindow)
         emitLaunchWarning(tr("An attached gamepad has no mapping and won't be usable. Visit the Moonlight help to resolve this."));
     }
 
+    {
+        QReadLocker locker(&m_Computer->lock);
+        qint64 needed = ClipboardSync::PermissionSet | ClipboardSync::PermissionRead;
+        if (m_Preferences->clipboardSync && m_Preferences->configurationWarnings &&
+                m_Computer->hostPermissions != -1 && (m_Computer->hostPermissions & needed) != needed &&
+                ClipboardSync::claimPermissionNotice(m_Computer->uuid)) {
+            emitLaunchWarning(ClipboardSync::permissionNotice());
+        }
+    }
+
     // If we removed all codecs with the checks above, use H.264 as the codec of last resort.
     if (m_SupportedVideoFormats.empty()) {
         m_SupportedVideoFormats.append(VIDEO_FORMAT_H264);
@@ -1279,6 +1295,12 @@ private:
         // try to interact with APIs that can only be called between
         // LiStartConnection() and LiStopConnection().
         SDL_assert(m_Session->m_VideoDecoder == nullptr);
+
+        if (m_Session->m_ClipboardSync != nullptr) {
+            m_Session->m_ClipboardSync->finish();
+            delete m_Session->m_ClipboardSync;
+            m_Session->m_ClipboardSync = nullptr;
+        }
 
         // Finish cleanup of the connection state
         LiStopConnection();
@@ -1585,6 +1607,117 @@ void Session::notifyMouseEmulationMode(bool enabled)
         m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, true);
     }
     else {
+        m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, false);
+    }
+}
+
+static void pushClipboardEvent(int code, int session)
+{
+    SDL_Event event = {};
+    event.type = SDL_USEREVENT;
+    event.user.code = code;
+    event.user.data1 = (void*)(intptr_t)session;
+    SDL_PushEvent(&event);
+}
+
+static Uint32 clipboardTimerCallback(Uint32, void* param)
+{
+    int packed = (int)(intptr_t)param;
+    pushClipboardEvent((packed & 1) ? SDL_CODE_CLIPBOARD_GATE : SDL_CODE_CLIPBOARD_SERVICE, packed >> 1);
+    return 0;
+}
+
+void Session::startClipboardSync()
+{
+    ClipboardSync::Config config;
+    QString uuid;
+
+    {
+        QReadLocker locker(&m_Computer->lock);
+        if (!m_Preferences->clipboardSync || m_Computer->hostPermissions == -1) {
+            return;
+        }
+
+        config.permissions = m_Computer->hostPermissions;
+        config.serverCert = m_Computer->serverCert;
+        config.url.setScheme("https");
+        config.url.setHost(m_Computer->activeAddress.address());
+        config.url.setPort(m_Computer->activeHttpsPort);
+        uuid = m_Computer->uuid;
+    }
+
+    config.hostId = uuid;
+    config.url.setPath("/actions/clipboard");
+    config.url.setQuery("type=text");
+    config.ssl = IdentityManager::get()->getSslConfig();
+
+    QSettings settings;
+    config.markerKey = settings.value("clipboard/key").toByteArray();
+    if (config.markerKey.size() != 32) {
+        quint32 random[8];
+        QRandomGenerator::system()->fillRange(random);
+        config.markerKey = QByteArray((const char*)random, sizeof(random));
+        settings.setValue("clipboard/key", config.markerKey);
+    }
+
+    QString markerName = "clipboard/marker/" + uuid;
+    config.marker = settings.value(markerName).toByteArray();
+    config.saveMarker = [markerName](const QByteArray& marker) {
+        QSettings().setValue(markerName, marker);
+    };
+
+    static int sessionCounter;
+    int session = m_ClipboardSession = ++sessionCounter;
+    config.post = [session](ClipboardSync::Post post, int delayMs) {
+        int packed = (session << 1) | (post == ClipboardSync::PostGate ? 1 : 0);
+        if (delayMs <= 0) {
+            clipboardTimerCallback(0, (void*)(intptr_t)packed);
+        }
+        else {
+            SDL_AddTimer(delayMs, clipboardTimerCallback, (void*)(intptr_t)packed);
+        }
+    };
+    config.notice = [this](const QString& text) {
+        showClipboardNotice(text);
+    };
+    config.restore = [](const QString& text, std::function<bool()> unchanged) {
+        QCoreApplication* app = QCoreApplication::instance();
+        if (app != nullptr) {
+            QMetaObject::invokeMethod(app, [text, unchanged]() {
+                if (unchanged()) {
+                    QGuiApplication::clipboard()->setText(text);
+                }
+            }, Qt::QueuedConnection);
+        }
+    };
+    config.useWl = WlBackend::available();
+
+    m_ClipboardSync = new ClipboardSync(std::move(config),
+                                        std::make_unique<SdlBackend>(),
+                                        [](short keyCode, char action, char modifiers, char flags) {
+                                            LiSendKeyboardEvent2(keyCode, action, modifiers, flags);
+                                        });
+    m_InputHandler->setClipboardSync(m_ClipboardSync);
+    m_ClipboardSync->start();
+
+    if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_INPUT_FOCUS) {
+        m_ClipboardSync->focusChanged(true);
+    }
+}
+
+void Session::showClipboardNotice(const QString& text)
+{
+    if (m_MouseEmulationRefCount > 0) {
+        return;
+    }
+
+    if (!text.isEmpty()) {
+        m_ClipboardNotice = text.toUtf8();
+        m_OverlayManager.updateOverlayText(Overlay::OverlayStatusUpdate, m_ClipboardNotice.constData());
+        m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, true);
+    }
+    else if (!m_ClipboardNotice.isEmpty() &&
+             m_ClipboardNotice.startsWith(m_OverlayManager.getOverlayText(Overlay::OverlayStatusUpdate))) {
         m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, false);
     }
 }
@@ -1909,6 +2042,7 @@ void Session::exec()
     }
 
     m_InputHandler->setWindow(m_Window);
+    startClipboardSync();
 
     QSvgRenderer svgIconRenderer(QString(":/res/moonlight.svg"));
     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
@@ -2068,8 +2202,24 @@ void Session::exec()
                 m_InputHandler->setAdaptiveTriggers((uint16_t)(uintptr_t)event.user.data1,
                                                     (DualSenseOutputReport *)event.user.data2);
                 break;
+            case SDL_CODE_CLIPBOARD_SERVICE:
+                if (m_ClipboardSync != nullptr && (intptr_t)event.user.data1 == m_ClipboardSession) {
+                    m_ClipboardSync->service();
+                }
+                break;
+            case SDL_CODE_CLIPBOARD_GATE:
+                if (m_ClipboardSync != nullptr && (intptr_t)event.user.data1 == m_ClipboardSession) {
+                    m_ClipboardSync->gateEvent();
+                }
+                break;
             default:
                 SDL_assert(false);
+            }
+            break;
+
+        case SDL_CLIPBOARDUPDATE:
+            if (m_ClipboardSync != nullptr) {
+                m_ClipboardSync->localChanged();
             }
             break;
 
@@ -2081,12 +2231,18 @@ void Session::exec()
                     m_AudioMuted = true;
                 }
                 m_InputHandler->notifyFocusLost();
+                if (m_ClipboardSync != nullptr) {
+                    m_ClipboardSync->focusChanged(false);
+                }
                 break;
             case SDL_WINDOWEVENT_FOCUS_GAINED:
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = false;
                 }
                 m_InputHandler->notifyFocusGained();
+                if (m_ClipboardSync != nullptr) {
+                    m_ClipboardSync->focusChanged(true);
+                }
                 break;
             case SDL_WINDOWEVENT_LEAVE:
                 m_InputHandler->notifyMouseLeave();
@@ -2350,6 +2506,11 @@ DispatchDeferredCleanup:
     SDL_SetHint(SDL_HINT_TIMER_RESOLUTION, "0");
     if (QGuiApplication::platformName() == "eglfs") {
         QGuiApplication::restoreOverrideCursor();
+    }
+
+    if (m_ClipboardSync != nullptr) {
+        m_ClipboardSync->stop(m_UnexpectedTermination);
+        m_InputHandler->setClipboardSync(nullptr);
     }
 
     // Raise any keys that are still down

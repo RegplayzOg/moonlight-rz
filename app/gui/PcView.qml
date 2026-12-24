@@ -18,6 +18,7 @@ CenteredGridView {
     topMargin: 28
     bottomMargin: 10
     cellWidth: 264; cellHeight: 204;
+    cellGap: 16
     objectName: qsTr("Computers")
 
     Component.onCompleted: {
@@ -79,7 +80,35 @@ CenteredGridView {
         model.initialize(ComputerManager)
         model.pairingCompleted.connect(pairingComplete)
         model.connectionTestCompleted.connect(testConnectionDialog.connectionTestComplete)
+        model.addressCheckCompleted.connect(addressDialog.checkCompleted)
+        model.dataChanged.connect(addressDialog.refresh)
         return model
+    }
+
+    function routeName(kind)
+    {
+        switch (kind) {
+        case "home":
+            return qsTr("Home")
+        case "tailscale":
+            return qsTr("Tailscale")
+        case "internet":
+            return qsTr("Internet")
+        default:
+            return qsTr("Auto")
+        }
+    }
+
+    function routeAccent(kind)
+    {
+        switch (kind) {
+        case "tailscale":
+            return window.cIce
+        case "internet":
+            return window.cPink
+        default:
+            return window.cLavender
+        }
     }
 
     Row {
@@ -94,6 +123,7 @@ CenteredGridView {
         }
 
         Label {
+            width: Math.min(implicitWidth, pcGrid.width - (searchSpinner.visible ? searchSpinner.width : 0) - 45)
             height: searchSpinner.height
             elide: Label.ElideRight
             text: StreamingPreferences.enableMdns ? qsTr("searching for hosts...")
@@ -116,6 +146,18 @@ CenteredGridView {
 
         property alias pcContextMenu : pcContextMenuLoader.item
         property bool lit: hovered || highlighted
+        property bool pinnedDown: !model.online && !model.statusUnknown && model.routeChoice !== "auto"
+        property string routeLabel: model.routeChoice === "auto" && model.activeRouteKind !== ""
+                                    ? pcGrid.routeName("auto") + " · " + pcGrid.routeName(model.activeRouteKind)
+                                    : pcGrid.routeName(model.routeChoice)
+
+        innerItem: routePill
+
+        onPinnedDownChanged: {
+            if (!pinnedDown && useAutoButton.focus) {
+                pcTile.focus = true
+            }
+        }
 
         opacity: 0
         Component.onCompleted: opacity = 1
@@ -159,6 +201,83 @@ CenteredGridView {
             }
         }
 
+        PillButton {
+            id: routePill
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: 6
+            hitMargin: 6
+            width: Math.min(implicitWidth, parent.width - statusChip.width - 20)
+            focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
+            accent: pcGrid.routeAccent(model.routeChoice === "auto" ? model.activeRouteKind : model.routeChoice)
+            text: pcTile.routeLabel + " ▾"
+
+            onClicked: routeMenu.open()
+
+            Keys.onUpPressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onDownPressed: {
+                if (pcTile.pinnedDown) {
+                    useAutoButton.forceActiveFocus(Qt.TabFocusReason)
+                }
+                else {
+                    pcGrid.moveCurrentIndexDown()
+                }
+            }
+
+            NavigableMenu {
+                id: routeMenu
+                initiator: routePill.focus ? routePill : pcTile
+                y: routePill.height
+                padding: 6
+                modal: true
+                dim: false
+
+                background: Rectangle {
+                    implicitWidth: 270
+                    radius: window.pillRadius
+                    color: "#151720"
+                    border.width: 1
+                    border.color: window.cStroke
+                }
+
+                RouteMenuItem {
+                    text: pcGrid.routeName("auto")
+                    chosen: model.routeChoice === "auto"
+                    detail: chosen && model.activeRouteKind !== "" ? qsTr("using %1").arg(pcGrid.routeName(model.activeRouteKind)) : ""
+                    onTriggered: computerModel.setRouteChoice(index, "auto")
+                }
+                RouteMenuItem {
+                    text: pcGrid.routeName("home")
+                    chosen: model.routeChoice === "home"
+                    available: model.knownRouteKinds.indexOf("home") >= 0
+                    detail: !available ? qsTr("no address") : model.activeRouteKind === "home" ? qsTr("in use") : ""
+                    accent: pcGrid.routeAccent("home")
+                    onTriggered: computerModel.setRouteChoice(index, "home")
+                }
+                RouteMenuItem {
+                    text: pcGrid.routeName("tailscale")
+                    chosen: model.routeChoice === "tailscale"
+                    available: model.knownRouteKinds.indexOf("tailscale") >= 0
+                    detail: !available ? qsTr("no address") : model.activeRouteKind === "tailscale" ? qsTr("in use") : ""
+                    accent: pcGrid.routeAccent("tailscale")
+                    onTriggered: computerModel.setRouteChoice(index, "tailscale")
+                }
+                RouteMenuItem {
+                    text: pcGrid.routeName("internet")
+                    chosen: model.routeChoice === "internet"
+                    available: model.knownRouteKinds.indexOf("internet") >= 0
+                    detail: !available ? qsTr("no address") : model.activeRouteKind === "internet" ? qsTr("in use") : ""
+                    accent: pcGrid.routeAccent("internet")
+                    onTriggered: computerModel.setRouteChoice(index, "internet")
+                }
+                RouteMenuItem {
+                    text: qsTr("Add or remove address")
+                    onTriggered: addressDialog.show(model.uuid, model.name)
+                }
+            }
+        }
+
         Image {
             id: pcIcon
             anchors.horizontalCenter: parent.horizontalCenter
@@ -197,6 +316,42 @@ CenteredGridView {
             running: visible
         }
 
+        RowLayout {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 12
+            anchors.rightMargin: 6
+            anchors.bottom: pcNameText.top
+            anchors.bottomMargin: -2
+            spacing: 0
+            visible: pcTile.pinnedDown
+
+            Label {
+                Layout.fillWidth: true
+                text: model.knownRouteKinds.indexOf(model.routeChoice) >= 0
+                      ? qsTr("No answer on %1").arg(pcGrid.routeName(model.routeChoice))
+                      : qsTr("No %1 address").arg(pcGrid.routeName(model.routeChoice))
+                font.family: window.monoFamily
+                font.pixelSize: 11
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 9
+                color: window.cWarn
+                elide: Text.ElideRight
+            }
+
+            PillButton {
+                id: useAutoButton
+                hitMargin: 6
+                focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
+                text: qsTr("Use Auto")
+                onClicked: computerModel.setRouteChoice(index, "auto")
+
+                Keys.onUpPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
+                Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
+                Keys.onDownPressed: pcGrid.moveCurrentIndexDown()
+            }
+        }
+
         Label {
             id: pcNameText
             text: model.name.toUpperCase()
@@ -228,9 +383,14 @@ CenteredGridView {
                 id: pcContextMenu
                 initiator: pcContextMenuLoader.parent
                 MenuItem {
-                    text: qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
+                    text: pcTile.pinnedDown ? qsTr("Offline on %1").arg(pcGrid.routeName(model.routeChoice))
+                                            : qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
                     font.bold: true
                     enabled: false
+                }
+                NavigableMenuItem {
+                    text: qsTr("Route: %1").arg(pcTile.routeLabel)
+                    onTriggered: routeMenu.open()
                 }
                 NavigableMenuItem {
                     text: qsTr("View All Apps")
@@ -448,6 +608,248 @@ CenteredGridView {
                 Keys.onEnterPressed: {
                     renamePcDialog.accept()
                 }
+            }
+        }
+    }
+
+    NavigableDialog {
+        id: addressDialog
+        property string uuid
+        property string pcName
+        property var addresses: []
+        property string pending
+        property string unanswered
+        property string message
+
+        function show(pcUuid, name)
+        {
+            uuid = pcUuid
+            pcName = name
+            addresses = computerModel.knownAddresses(uuid)
+            open()
+        }
+
+        function refresh()
+        {
+            if (!visible) {
+                return
+            }
+
+            var latest = computerModel.knownAddresses(uuid)
+            if (JSON.stringify(latest) !== JSON.stringify(addresses)) {
+                var rowFocused = window.activeFocusItem && window.activeFocusItem.isAddressRow === true
+                addresses = latest
+                if (rowFocused) {
+                    addressText.forceActiveFocus()
+                }
+            }
+        }
+
+        function submit()
+        {
+            var typed = addressText.text.trim()
+            if (!typed || pending) {
+                return
+            }
+
+            unanswered = ""
+            message = qsTr("Checking %1...").arg(typed)
+            pending = typed
+            computerModel.checkAddress(uuid, typed)
+        }
+
+        function save(typed)
+        {
+            unanswered = ""
+            if (computerModel.addAddress(uuid, typed)) {
+                message = qsTr("Saved %1.").arg(typed)
+                addressText.clear()
+                refresh()
+            }
+            else {
+                message = qsTr("%1 is not an address Moonlight can use.").arg(typed)
+            }
+            addressText.forceActiveFocus()
+        }
+
+        function remove(entry)
+        {
+            message = ""
+            unanswered = ""
+            addressText.forceActiveFocus()
+            computerModel.removeAddress(uuid, entry.address, entry.port)
+            refresh()
+        }
+
+        function checkCompleted(pcUuid, typed, result)
+        {
+            if (!visible || pcUuid !== uuid || typed !== pending) {
+                return
+            }
+
+            pending = ""
+            switch (result) {
+            case "ok":
+                save(typed)
+                break
+            case "otherpc":
+                message = qsTr("%1 is a different PC, so it was not saved here.").arg(typed)
+                break
+            case "unpaired":
+                message = qsTr("%1 did not accept the saved pairing, so it was not saved. Your pairing is unchanged.").arg(typed)
+                break
+            case "unreachable":
+                message = qsTr("No answer from %1. Check the address, and that this device is on that network.").arg(typed)
+                unanswered = typed
+                break
+            default:
+                message = qsTr("%1 is not an address Moonlight can use.").arg(typed)
+                break
+            }
+        }
+
+        function formatAddress(entry)
+        {
+            if (entry.port === 47989) {
+                return entry.address
+            }
+            return (entry.address.indexOf(":") >= 0 ? "[" + entry.address + "]" : entry.address) + ":" + entry.port
+        }
+
+        function moveFocus(forward)
+        {
+            window.activeFocusItem.nextItemInFocusChain(forward).forceActiveFocus(Qt.TabFocusReason)
+        }
+
+        onOpened: {
+            addressText.forceActiveFocus()
+        }
+
+        onClosed: {
+            addressText.clear()
+            message = ""
+            pending = ""
+            unanswered = ""
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Keys.onUpPressed: addressDialog.moveFocus(false)
+            Keys.onDownPressed: addressDialog.moveFocus(true)
+            Keys.onRightPressed: addressDialog.moveFocus(true)
+            Keys.onLeftPressed: {
+                if (!addressText.activeFocus) {
+                    addressDialog.moveFocus(false)
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.preferredWidth: Math.min(460, window.width - 100)
+                text: qsTr("Addresses for %1").arg(addressDialog.pcName)
+                font.bold: true
+                elide: Text.ElideRight
+            }
+
+            Repeater {
+                model: addressDialog.addresses
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        text: addressDialog.formatAddress(modelData)
+                        font.family: window.monoFamily
+                        font.pixelSize: 13
+                        elide: Text.ElideMiddle
+                    }
+
+                    Label {
+                        text: modelData.active ? qsTr("%1, in use").arg(pcGrid.routeName(modelData.kind))
+                                               : pcGrid.routeName(modelData.kind)
+                        font.family: window.monoFamily
+                        font.pixelSize: 11
+                        color: pcGrid.routeAccent(modelData.kind)
+                    }
+
+                    PillButton {
+                        readonly property bool isAddressRow: true
+
+                        text: qsTr("Remove")
+                        accent: window.cWarn
+                        visible: addressDialog.addresses.length > 1
+                        onClicked: addressDialog.remove(modelData)
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 10
+
+                TextField {
+                    id: addressText
+                    Layout.fillWidth: true
+                    focus: true
+                    placeholderText: qsTr("IP address or name.ts.net")
+
+                    Keys.onReturnPressed: {
+                        addressDialog.submit()
+                    }
+
+                    Keys.onEnterPressed: {
+                        addressDialog.submit()
+                    }
+                }
+
+                PillButton {
+                    implicitHeight: 32
+                    leftPadding: 14
+                    rightPadding: 14
+                    text: qsTr("Add")
+                    enabled: addressText.text.trim() !== "" && addressDialog.pending === ""
+                    onClicked: addressDialog.submit()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                visible: addressDialog.message !== ""
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    text: addressDialog.message
+                    color: window.cMuted
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                }
+
+                PillButton {
+                    visible: addressDialog.unanswered !== ""
+                    text: qsTr("Save anyway")
+                    onClicked: addressDialog.save(addressDialog.unanswered)
+                }
+            }
+        }
+
+        footer: DialogButtonBox {
+            standardButtons: Dialog.Close
+
+            delegate: Button {
+                flat: true
+
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+                Keys.onUpPressed: addressDialog.moveFocus(false)
+                Keys.onLeftPressed: addressDialog.moveFocus(false)
             }
         }
     }

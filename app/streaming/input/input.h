@@ -8,6 +8,8 @@
 #include <QSet>
 #include <QStringList>
 
+class ClipboardSync;
+
 struct GamepadState {
     SDL_GameController* controller;
     SDL_JoystickID jsId;
@@ -137,6 +139,8 @@ public:
 
     void raiseAllKeys();
 
+    void setClipboardSync(ClipboardSync* clipboard);
+
     void notifyMouseLeave();
 
     void notifyFocusLost();
@@ -207,6 +211,7 @@ private:
     Uint32 dragTimerCallback(Uint32 interval, void* param);
 
     SDL_Window* m_Window;
+    ClipboardSync* m_Clipboard = nullptr;
     bool m_MultiController;
     bool m_GamepadMouse;
     bool m_SwapMouseButtons;

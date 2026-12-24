@@ -1,5 +1,5 @@
 import QtQuick 2.9
-import QtQuick.Controls 2.2
+import QtQuick.Controls 2.5
 import QtQuick.Layouts 1.3
 import QtQuick.Window 2.2
 import QtQuick.Controls.Material 2.2
@@ -35,7 +35,16 @@ ApplicationWindow {
     readonly property color cGood: "#a8e6c1"
     readonly property color cWarn: "#f3b8c8"
     readonly property int pillRadius: 10
-    readonly property string monoFamily: "JetBrains Mono, Fira Code, DejaVu Sans Mono, monospace"
+    readonly property string monoFamily: {
+        var installed = Qt.fontFamilies()
+        var wanted = ["JetBrains Mono", "JetBrainsMono Nerd Font", "Fira Code", "FiraCode Nerd Font", "DejaVu Sans Mono", "Consolas"]
+        for (var i = 0; i < wanted.length; i++) {
+            if (installed.indexOf(wanted[i]) >= 0) {
+                return wanted[i]
+            }
+        }
+        return "monospace"
+    }
 
     Material.theme: Material.Dark
     Material.background: cBase
@@ -78,6 +87,8 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        ToolTip.toolTip.background = tooltipBackground.createObject(window)
+
         // Show the window according to the user's preferences
         if (SystemProperties.hasDesktopEnvironment) {
             if (StreamingPreferences.uiDisplayMode == StreamingPreferences.UI_MAXIMIZED) {
@@ -138,6 +149,29 @@ ApplicationWindow {
     // it will never insert a line break and just extend on forever.
     ToolTip.toolTip.contentWidth: Math.min(tooltipTextLayoutHelper.width, 400)
 
+    Component {
+        id: tooltipBackground
+
+        Rectangle {
+            radius: 8
+            color: "#1a1c24"
+            border.width: 1
+            border.color: "#3a3e4d"
+        }
+    }
+
+    function dialogHasFocus() {
+        if (streamSegueErrorDialog.visible) {
+            return true
+        }
+        for (var item = activeFocusItem; item; item = item.parent) {
+            if (item === Overlay.overlay) {
+                return true
+            }
+        }
+        return false
+    }
+
     function goBack() {
         if (clearOnBack) {
             // Pop all items except the first one
@@ -188,7 +222,7 @@ ApplicationWindow {
 
         onCurrentItemChanged: {
             // Ensure focus travels to the next view when going back
-            if (currentItem) {
+            if (currentItem && !dialogHasFocus()) {
                 currentItem.forceActiveFocus()
             }
         }
@@ -350,7 +384,7 @@ ApplicationWindow {
                     color: window.cText
                     leftPadding: stackView.depth > 1 ? 0 : 8
                     rightPadding: 8
-                    Layout.maximumWidth: toolBar.width / 2
+                    Layout.maximumWidth: Math.max(0, Math.min(toolBar.width / 2, toolBar.width - rightRow.implicitWidth - 60 - (stackView.depth > 1 ? 38 : 0)))
                     elide: Label.ElideRight
                 }
             }

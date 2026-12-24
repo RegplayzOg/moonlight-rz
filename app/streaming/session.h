@@ -12,6 +12,8 @@
 #include "audio/renderers/renderer.h"
 #include "video/overlaymanager.h"
 
+class ClipboardSync;
+
 class SupportedVideoFormatList : public QList<int>
 {
 public:
@@ -153,6 +155,10 @@ private:
 
     void emitLaunchWarning(QString text);
 
+    void startClipboardSync();
+
+    void showClipboardNotice(const QString& text);
+
     bool populateDecoderProperties(SDL_Window* window);
 
     IAudioRenderer* createAudioRenderer(const POPUS_MULTISTREAM_CONFIGURATION opusConfig);
@@ -270,6 +276,10 @@ private:
     int m_ActiveVideoWidth;
     int m_ActiveVideoHeight;
     int m_ActiveVideoFrameRate;
+
+    ClipboardSync* m_ClipboardSync = nullptr;
+    int m_ClipboardSession = 0;
+    QByteArray m_ClipboardNotice;
 
     OpusMSDecoder* m_OpusDecoder;
     IAudioRenderer* m_AudioRenderer;

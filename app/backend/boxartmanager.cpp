@@ -107,7 +107,9 @@ void BoxArtManager::handleBoxArtLoadComplete(NvComputer* computer, NvApp app, QU
 
 QUrl BoxArtManager::loadBoxArtFromNetwork(NvComputer* computer, int appId)
 {
+    computer->lock.lockForRead();
     NvHTTP http(computer);
+    computer->lock.unlock();
 
     QString cachePath = getFilePathForBoxArt(computer, appId);
     QImage image;

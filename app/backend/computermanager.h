@@ -216,6 +216,7 @@ class ComputerManager : public QObject
 
     friend class DeferredHostDeletionTask;
     friend class PendingAddTask;
+    friend class PendingAddressCheckTask;
     friend class PendingPairingTask;
     friend class DelayedFlushThread;
 
@@ -245,6 +246,14 @@ public:
 
     void renameHost(NvComputer* computer, QString name);
 
+    void setRouteChoice(NvComputer* computer, NvRoute::Choice choice);
+
+    void checkHostAddress(NvComputer* computer, QString address);
+
+    bool addHostAddress(NvComputer* computer, QString address);
+
+    void removeHostAddress(NvComputer* computer, NvAddress address);
+
     void clientSideAttributeUpdated(NvComputer* computer);
 
 signals:
@@ -253,6 +262,8 @@ signals:
     void pairingCompleted(NvComputer* computer, QString error);
 
     void computerAddCompleted(QVariant success, QVariant detectedPortBlocking);
+
+    void addressCheckCompleted(QString uuid, QString address, QString result);
 
     void quitAppCompleted(QVariant error);
 
@@ -264,6 +275,10 @@ private slots:
     void handleMdnsServiceResolved(MdnsPendingComputer* computer, QVector<QHostAddress>& addresses);
 
 private:
+    static NvAddress parseTypedAddress(const QString& address, uint16_t defaultPort);
+
+    static NvAddress parseHostAddress(NvComputer* computer, const QString& address);
+
     void saveHosts();
 
     void saveHost(NvComputer* computer);
@@ -271,6 +286,8 @@ private:
     QHostAddress getBestGlobalAddressV6(QVector<QHostAddress>& addresses);
 
     void startPollingComputer(NvComputer* computer);
+
+    void restartPollingComputer(NvComputer* computer);
 
     StreamingPreferences* m_Prefs;
     int m_PollingRef;
