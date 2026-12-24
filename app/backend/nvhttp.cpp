@@ -57,8 +57,6 @@ void NvHTTP::setServerCert(QSslCertificate serverCert)
 
 void NvHTTP::setAddress(NvAddress address)
 {
-    Q_ASSERT(!address.isNull());
-
     m_Address = address;
 
     m_BaseUrlHttp.setHost(address.address());
@@ -528,6 +526,10 @@ NvHTTP::openConnection(QUrl url,
                        int timeoutMs,
                        NvLogLevel logLevel)
 {
+    if (url.host().isEmpty()) {
+        throw QtNetworkReplyException(QNetworkReply::HostNotFoundError, "Host is not reachable");
+    }
+
     // Port must be set
     Q_ASSERT(url.port(0) != 0);
 

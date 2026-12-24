@@ -15,31 +15,44 @@ CenteredGridView {
     property bool autoDesktop: false
     property bool autoLaunched: false
     property bool autoFailed: false
-    property int desktopIndex: -1
+    property bool connectDone: false
     readonly property bool autoHiding: autoDesktop && !autoFailed
-
-    function isDesktopName(n)
-    {
-        var t = String(n).toLowerCase().trim()
-        return t === "desktop" || t === "virtual desktop" || t === "virtual display"
-    }
 
     function tryAutoDesktop()
     {
-        if (!autoDesktop || autoLaunched || autoFailed || !activated) {
+        if (!autoHiding || autoLaunched || !activated) {
             return
         }
-        var idx = desktopIndex
-        if (idx < 0 && count === 1) {
-            idx = 0
+
+        var idx = appModel.getDirectLaunchAppIndex()
+        if (idx < 0) {
+            idx = appModel.getDesktopAppIndex()
         }
         if (idx < 0) {
             return
         }
-        autoLaunched = true
+
         currentIndex = idx
         if (currentItem) {
             currentItem.launchOrResumeSelectedApp(true)
+        }
+        else {
+            showGrid()
+        }
+    }
+
+    function showGrid()
+    {
+        autoFailed = true
+        showGames = true
+        currentIndex = -1
+        highlightForGamepad()
+    }
+
+    function highlightForGamepad()
+    {
+        if (currentIndex === -1 && SdlGamepadKeyNavigation.getConnectedGamepads() > 0) {
+            currentIndex = 0
         }
     }
 
@@ -51,23 +64,27 @@ CenteredGridView {
 
     Timer {
         id: autoGiveUp
-        interval: 4000
+        interval: appGrid.count > 0 ? 600 : 4000
         running: appGrid.autoHiding && !appGrid.autoLaunched && appGrid.activated
         onTriggered: {
-            if (!appGrid.autoLaunched) {
-                appGrid.autoFailed = true
+            appGrid.tryAutoDesktop()
+            if (!appGrid.autoLaunched && !appGrid.autoFailed) {
+                appGrid.showGrid()
             }
         }
     }
 
     Timer {
         id: autoPop
-        interval: 360
-        onTriggered: stackView.pop()
+        interval: 0
+        onTriggered: {
+            if (appGrid.activated) {
+                stackView.pop()
+            }
+        }
     }
 
     onCountChanged: autoTimer.restart()
-    onDesktopIndexChanged: autoTimer.restart()
 
     id: appGrid
     focus: true
@@ -75,6 +92,7 @@ CenteredGridView {
     topMargin: 20
     bottomMargin: 5
     cellWidth: 230; cellHeight: 297;
+    cellGap: 10
 
     function computerLost()
     {
@@ -89,11 +107,17 @@ CenteredGridView {
         currentIndex = -1
     }
 
+    StackView.onActivating: {
+        if (autoLaunched) {
+            connectDone = true
+        }
+    }
+
     StackView.onActivated: {
         appModel.computerLost.connect(computerLost)
         activated = true
 
-        if (autoDesktop) {
+        if (autoHiding) {
             if (autoLaunched) {
                 autoPop.start()
             }
@@ -104,9 +128,7 @@ CenteredGridView {
         }
 
         // Highlight the first item if a gamepad is connected
-        if (currentIndex === -1 && SdlGamepadKeyNavigation.getConnectedGamepads() > 0) {
-            currentIndex = 0
-        }
+        highlightForGamepad()
 
         if (!showGames && !showHiddenGames) {
             // Check if there's a direct launch app
@@ -143,6 +165,7 @@ CenteredGridView {
         property alias appContextMenu: appContextMenuLoader.item
         property alias appNameText: appNameTextLoader.item
 
+        enabled: !appGrid.autoHiding
         opacity: appGrid.autoHiding ? 0 : (model.hidden ? 0.4 : 1.0)
         Behavior on opacity { NumberAnimation { duration: 220 } }
 
@@ -154,12 +177,6 @@ CenteredGridView {
             color: (parent.hovered || parent.highlighted) ? "#f0151720" : "transparent"
             border.width: (parent.hovered || parent.highlighted) ? 1 : 0
             border.color: window.cLavender
-        }
-
-        Component.onCompleted: {
-            if (appGrid.isDesktopName(model.name) && appGrid.desktopIndex < 0) {
-                appGrid.desktopIndex = index
-            }
         }
 
         Image {
@@ -287,9 +304,14 @@ CenteredGridView {
 
         function launchOrResumeSelectedApp(quitExistingApp)
         {
+            if (appGrid.autoHiding) {
+                appGrid.autoLaunched = true
+            }
+
             var runningId = appModel.getRunningAppId()
             if (runningId !== 0 && runningId !== model.appid) {
                 if (quitExistingApp) {
+                    appGrid.connectDone = true
                     quitAppDialog.appName = appModel.getRunningAppName()
                     quitAppDialog.segueToStream = true
                     quitAppDialog.nextAppName = model.name
@@ -414,41 +436,23 @@ CenteredGridView {
         }
     }
 
-    Column {
-        anchors.centerIn: parent
-        spacing: 14
-        visible: appGrid.autoHiding
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 250 } }
-
-        BusyIndicator {
-            anchors.horizontalCenter: parent.horizontalCenter
-            running: parent.visible
-            width: 48
-            height: 48
-        }
-
-        Label {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("CONNECTING TO %1").arg(appGrid.objectName.toUpperCase())
-            font.family: dotFont.name
-            font.pixelSize: 20
-            font.letterSpacing: 1.5
-            color: window.cText
-        }
+    ConnectingIndicator {
+        parent: appGrid
+        text: qsTr("CONNECTING TO %1").arg(appGrid.objectName)
+        visible: appGrid.autoHiding && !appGrid.connectDone
     }
 
-    Row {
+    Label {
+        parent: appGrid
         anchors.centerIn: parent
-        spacing: 5
+        width: Math.min(560, parent.width - 40)
         visible: appGrid.count === 0 && !appGrid.autoHiding
-
-        Label {
-            text: qsTr("This computer doesn't seem to have any applications or some applications are hidden")
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
-        }
+        text: qsTr("This computer doesn't seem to have any applications or some applications are hidden")
+        font.family: window.monoFamily
+        font.pixelSize: 15
+        color: window.cMuted
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
     }
 
     NavigableMessageDialog {
@@ -479,7 +483,7 @@ CenteredGridView {
 
         onAccepted: quitApp()
         onRejected: {
-            if (appGrid.autoDesktop) {
+            if (appGrid.autoHiding) {
                 stackView.pop()
             }
         }

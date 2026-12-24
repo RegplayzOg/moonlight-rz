@@ -12,12 +12,95 @@
 #include <QSettings>
 #include <QCoreApplication>
 #include <QUrl>
+#include <QTcpSocket>
+#include <QNetworkProxy>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QTimer>
 
 #include <algorithm>
 #include <utility>
 
 #define SER_HOSTS "hosts"
 #define SER_HOSTS_BACKUP "hostsbackup"
+
+#define PROBE_TIMEOUT_MS 2000
+#define PROBE_GRACE_MS 500
+
+class RouteProbe
+{
+public:
+    RouteProbe(const QVector<NvAddress>& addresses, const NvAddress& held)
+        : m_Held(held),
+          m_FirstConnectedMs(-1)
+    {
+        m_Elapsed.start();
+        for (const NvAddress& address : addresses) {
+            QSharedPointer<QTcpSocket> socket(new QTcpSocket());
+            socket->setProxy(QNetworkProxy::NoProxy);
+            socket->connectToHost(address.address(), address.port());
+            m_Attempts.append({address, socket});
+        }
+    }
+
+    bool next(NvAddress& address)
+    {
+        while (!QThread::currentThread()->isInterruptionRequested()) {
+            int connected = -1;
+            bool betterPending = false;
+            bool heldPending = false;
+            bool pending = false;
+
+            for (int i = 0; i < m_Attempts.count(); i++) {
+                auto state = m_Attempts[i].socket->state();
+                if (state == QAbstractSocket::ConnectedState) {
+                    connected = i;
+                    break;
+                }
+                if (state != QAbstractSocket::UnconnectedState) {
+                    pending = true;
+                    betterPending = true;
+                    heldPending = heldPending || m_Attempts[i].address == m_Held;
+                }
+            }
+
+            bool expired = m_Elapsed.elapsed() >= PROBE_TIMEOUT_MS;
+            if (connected >= 0) {
+                if (m_FirstConnectedMs < 0) {
+                    m_FirstConnectedMs = m_Elapsed.elapsed();
+                }
+
+                bool graceOver = m_Elapsed.elapsed() - m_FirstConnectedMs >= PROBE_GRACE_MS;
+                if (!betterPending || expired || (graceOver && !heldPending)) {
+                    address = m_Attempts[connected].address;
+                    m_Attempts.removeAt(connected);
+                    return true;
+                }
+            }
+            else if (!pending || expired) {
+                return false;
+            }
+
+            QEventLoop loop;
+            QTimer::singleShot(20, &loop, &QEventLoop::quit);
+            loop.exec();
+        }
+
+        return false;
+    }
+
+private:
+    struct Attempt
+    {
+        NvAddress address;
+        QSharedPointer<QTcpSocket> socket;
+    };
+
+    QVector<Attempt> m_Attempts;
+    NvAddress m_Held;
+    QElapsedTimer m_Elapsed;
+    qint64 m_FirstConnectedMs;
+};
 
 class PcMonitorThread : public QThread
 {
@@ -34,32 +117,98 @@ public:
     }
 
 private:
-    bool tryPollComputer(QNetworkAccessManager* nam, NvAddress address, bool& changed)
+    QSharedPointer<NvComputer> fetchState(QNetworkAccessManager* nam, NvAddress address)
     {
-        NvHTTP http(address, 0, m_Computer->serverCert, !m_Computer->isNvidiaServerSoftware, nam);
+        QSslCertificate serverCert;
+        bool useTrueUid;
+        {
+            QReadLocker lock(&m_Computer->lock);
+            serverCert = m_Computer->serverCert;
+            useTrueUid = !m_Computer->isNvidiaServerSoftware;
+        }
+
+        NvHTTP http(address, 0, serverCert, useTrueUid, nam);
 
         QString serverInfo;
         try {
             serverInfo = http.getServerInfo(NvHTTP::NvLogLevel::NVLL_NONE, true);
         } catch (...) {
-            return false;
+            return nullptr;
         }
 
-        NvComputer newState(http, serverInfo);
+        QSharedPointer<NvComputer> newState(new NvComputer(http, serverInfo));
 
         // Ensure the machine that responded is the one we intended to contact
-        if (m_Computer->uuid != newState.uuid) {
-            qInfo() << "Found unexpected PC" << newState.name << "looking for" << m_Computer->name;
+        if (m_Computer->uuid != newState->uuid) {
+            qInfo() << "Found unexpected PC" << newState->name << "looking for" << m_Computer->name;
+            return nullptr;
+        }
+
+        return newState;
+    }
+
+    bool pollRoutes(QNetworkAccessManager* nam, quint32 generation, bool& changed)
+    {
+        const QVector<NvAddress> addresses = m_Computer->routeAddresses();
+        if (addresses.isEmpty()) {
             return false;
         }
 
-        changed = m_Computer->update(newState);
-        return true;
+        NvAddress held;
+        bool hasCert;
+        {
+            QReadLocker lock(&m_Computer->lock);
+            held = m_Computer->activeAddress;
+            hasCert = !m_Computer->serverCert.isNull();
+        }
+
+        QSharedPointer<NvComputer> unpaired;
+        auto accept = [&](const NvAddress& address) {
+            QSharedPointer<NvComputer> newState = fetchState(nam, address);
+            if (!newState) {
+                return false;
+            }
+            if (hasCert && newState->pairState != NvComputer::PS_PAIRED) {
+                if (!unpaired) {
+                    unpaired = newState;
+                }
+                return false;
+            }
+            changed = m_Computer->updateFromPoll(*newState, generation);
+            return true;
+        };
+
+        if (addresses.count() == 1) {
+            if (accept(addresses.first())) {
+                return true;
+            }
+        }
+        else {
+            RouteProbe probe(addresses, held);
+            NvAddress address;
+            while (probe.next(address)) {
+                if (isInterruptionRequested()) {
+                    return false;
+                }
+                if (accept(address)) {
+                    return true;
+                }
+            }
+        }
+
+        if (unpaired) {
+            changed = m_Computer->updateFromPoll(*unpaired, generation);
+            return true;
+        }
+
+        return false;
     }
 
     bool updateAppList(QNetworkAccessManager* nam, bool& changed)
     {
+        m_Computer->lock.lockForRead();
         NvHTTP http(m_Computer, nam);
+        m_Computer->lock.unlock();
 
         QVector<NvApp> appList;
 
@@ -99,29 +248,36 @@ private:
         while (!isInterruptionRequested()) {
             bool stateChanged = false;
             bool online = false;
-            bool wasOnline = m_Computer->state == NvComputer::CS_ONLINE;
-            for (int i = 0; i < (wasOnline ? TRIES_BEFORE_OFFLINING : 1) && !online; i++) {
-                for (auto& address : m_Computer->uniqueAddresses()) {
-                    if (isInterruptionRequested()) {
-                        return;
-                    }
+            bool wasOnline;
+            bool routeChanged;
+            quint32 generation;
+            {
+                QReadLocker lock(&m_Computer->lock);
+                wasOnline = m_Computer->state == NvComputer::CS_ONLINE;
+                generation = m_Computer->routeGeneration;
+                routeChanged = generation != 0 && m_Computer->state == NvComputer::CS_UNKNOWN;
+            }
+            for (int i = 0; i < (wasOnline || routeChanged ? TRIES_BEFORE_OFFLINING : 1) && !online; i++) {
+                if (isInterruptionRequested()) {
+                    return;
+                }
 
-                    if (tryPollComputer(&nam, address, stateChanged)) {
-                        if (!wasOnline) {
-                            qInfo() << m_Computer->name << "is now online at" << m_Computer->activeAddress.toString();
-                        }
-                        online = true;
-                        break;
+                if (pollRoutes(&nam, generation, stateChanged)) {
+                    if (!wasOnline) {
+                        QReadLocker lock(&m_Computer->lock);
+                        qInfo() << m_Computer->name << "is now online at" << m_Computer->activeAddress.toString();
                     }
+                    online = true;
                 }
             }
 
+            if (isInterruptionRequested()) {
+                return;
+            }
+
             // Check if we failed after all retry attempts
-            // Note: we don't need to acquire the read lock here,
-            // because we're on the writing thread.
-            if (!online && m_Computer->state != NvComputer::CS_OFFLINE) {
+            if (!online && m_Computer->setOffline(generation)) {
                 qInfo() << m_Computer->name << "is now offline";
-                m_Computer->state = NvComputer::CS_OFFLINE;
                 stateChanged = true;
             }
 
@@ -401,6 +557,37 @@ void ComputerManager::startPolling()
     }
 }
 
+void ComputerManager::restartPollingComputer(NvComputer* computer)
+{
+    QWriteLocker lock(&m_Lock);
+
+    ComputerPollingEntry* pollingEntry = m_PollEntries.value(computer->uuid);
+    if (pollingEntry != nullptr && pollingEntry->isActive()) {
+        pollingEntry->interrupt();
+        startPollingComputer(computer);
+    }
+}
+
+void ComputerManager::setRouteChoice(NvComputer* computer, NvRoute::Choice choice)
+{
+    if (!computer->setRouteChoice(choice)) {
+        return;
+    }
+
+    restartPollingComputer(computer);
+    handleComputerStateChanged(computer);
+}
+
+void ComputerManager::removeHostAddress(NvComputer* computer, NvAddress address)
+{
+    if (!computer->removeAddress(address)) {
+        return;
+    }
+
+    restartPollingComputer(computer);
+    handleComputerStateChanged(computer);
+}
+
 // Must hold m_Lock for write
 void ComputerManager::startPollingComputer(NvComputer* computer)
 {
@@ -668,7 +855,9 @@ signals:
 private:
     void run()
     {
+        m_Computer->lock.lockForRead();
         NvHTTP http(m_Computer);
+        m_Computer->lock.unlock();
 
         try {
             if (m_Computer->currentGameId != 0) {
@@ -735,20 +924,126 @@ void ComputerManager::stopPollingAsync()
     }
 }
 
-void ComputerManager::addNewHostManually(QString address)
+NvAddress ComputerManager::parseTypedAddress(const QString& address, uint16_t defaultPort)
 {
     QUrl url = QUrl::fromUserInput("moonlight://" + address);
     if (url.isValid() && !url.host().isEmpty() && url.scheme() == "moonlight") {
         // If there wasn't a port specified, use the default
-        addNewHost(NvAddress(url.host(), url.port(DEFAULT_HTTP_PORT)), false);
+        return NvAddress(url.host(), url.port(defaultPort));
     }
     else if (QHostAddress(address).protocol() == QAbstractSocket::IPv6Protocol) {
         // The user specified an IPv6 literal without URL escaping, so use the default port
-        addNewHost(NvAddress(address, DEFAULT_HTTP_PORT), false);
+        return NvAddress(address, defaultPort);
+    }
+
+    return NvAddress();
+}
+
+NvAddress ComputerManager::parseHostAddress(NvComputer* computer, const QString& address)
+{
+    if (address.contains('/')) {
+        return NvAddress();
+    }
+
+    uint16_t defaultPort = DEFAULT_HTTP_PORT;
+    {
+        QReadLocker lock(&computer->lock);
+        for (const NvRoute& route : std::as_const(computer->knownRoutes)) {
+            if (NvRoute::classify(route.address.address()) != NvRoute::Internet) {
+                defaultPort = route.address.port();
+                break;
+            }
+        }
+    }
+
+    NvAddress parsed = parseTypedAddress(address, defaultPort);
+    return NvRoute::classify(parsed.address()) == NvRoute::Loopback ? NvAddress() : parsed;
+}
+
+void ComputerManager::addNewHostManually(QString address)
+{
+    NvAddress parsed = parseTypedAddress(address, DEFAULT_HTTP_PORT);
+    if (!parsed.isNull()) {
+        addNewHost(parsed, false);
     }
     else {
         emit computerAddCompleted(false, false);
     }
+}
+
+class PendingAddressCheckTask : public QObject, public QRunnable
+{
+    Q_OBJECT
+
+public:
+    PendingAddressCheckTask(ComputerManager* computerManager, NvComputer* computer, QString typed, NvAddress address)
+        : m_Typed(typed),
+          m_Address(address)
+    {
+        QReadLocker lock(&computer->lock);
+        m_Uuid = computer->uuid;
+        m_ServerCert = computer->serverCert;
+        m_UseTrueUid = !computer->isNvidiaServerSoftware;
+
+        connect(this, &PendingAddressCheckTask::addressCheckCompleted,
+                computerManager, &ComputerManager::addressCheckCompleted);
+    }
+
+signals:
+    void addressCheckCompleted(QString uuid, QString address, QString result);
+
+private:
+    void run()
+    {
+        QString result;
+
+        try {
+            NvHTTP http(m_Address, 0, m_ServerCert, m_UseTrueUid);
+            NvComputer answer(http, http.getServerInfo(NvHTTP::NVLL_VERBOSE));
+
+            if (answer.uuid != m_Uuid) {
+                result = "otherpc";
+            }
+            else if (!m_ServerCert.isNull() && answer.pairState != NvComputer::PS_PAIRED) {
+                result = "unpaired";
+            }
+            else {
+                result = "ok";
+            }
+        } catch (...) {
+            result = "unreachable";
+        }
+
+        emit addressCheckCompleted(m_Uuid, m_Typed, result);
+    }
+
+    QString m_Typed;
+    NvAddress m_Address;
+    QString m_Uuid;
+    QSslCertificate m_ServerCert;
+    bool m_UseTrueUid;
+};
+
+void ComputerManager::checkHostAddress(NvComputer* computer, QString address)
+{
+    NvAddress parsed = parseHostAddress(computer, address);
+    if (parsed.isNull()) {
+        emit addressCheckCompleted(computer->uuid, address, "invalid");
+        return;
+    }
+
+    QThreadPool::globalInstance()->start(new PendingAddressCheckTask(this, computer, address, parsed));
+}
+
+bool ComputerManager::addHostAddress(NvComputer* computer, QString address)
+{
+    if (!computer->addAddress(parseHostAddress(computer, address))) {
+        return false;
+    }
+
+    restartPollingComputer(computer);
+    handleComputerStateChanged(computer);
+    return true;
 }
 
 class PendingAddTask : public QObject, public QRunnable
@@ -917,6 +1212,8 @@ private:
         else {
             newComputer->manualAddress = m_Address;
         }
+
+        newComputer->adoptAddresses();
 
         QHostAddress hostAddress(m_Address.address());
         bool addressIsSiteLocalV4 =

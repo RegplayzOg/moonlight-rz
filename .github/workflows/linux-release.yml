@@ -1,0 +1,91 @@
+---
+name: Linux release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-release
+  cancel-in-progress: true
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    env:
+      PACKAGE: moonlight-rz-arch-x86_64.tar.gz
+    steps:
+      - name: Install packages
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git github-cli pkgconf qt6-base qt6-declarative \
+            qt6-svg qt6-wayland sdl2 sdl2_ttf ffmpeg openssl opus libva libvdpau libpulse alsa-lib \
+            libdrm libxkbcommon wayland-protocols expat vulkan-headers wl-clipboard
+
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Build
+        run: |
+          mkdir build
+          cd build
+          qmake6 ../moonlight-qt.pro CONFIG+=release
+          make -j"$(nproc)" release
+
+      - name: Package
+        run: |
+          mkdir dist
+          install -s -m 755 build/app/moonlight dist/moonlight
+          cp app/res/moonlight.svg LICENSE dist/
+          echo "$GITHUB_SHA" > dist/commit
+          tar -czf "$PACKAGE" -C dist .
+          sha256sum "$PACKAGE" > "$PACKAGE.sha256"
+
+      - name: Start check
+        run: |
+          mkdir check
+          tar -xzf "$PACKAGE" -C check
+          QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy LD_BIND_NOW=1 timeout 60 check/moonlight --version
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          NOTES="Built from $GITHUB_SHA. Install with: curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | bash"
+          if gh release view linux-latest >/dev/null 2>&1; then
+            gh release upload linux-latest "$PACKAGE" "$PACKAGE.sha256" --clobber
+            gh release edit linux-latest --notes "$NOTES"
+          else
+            gh release create linux-latest "$PACKAGE" "$PACKAGE.sha256" --target "$GITHUB_SHA" \
+              --title "Moonlight RZ for Arch Linux" --notes "$NOTES"
+          fi
+
+  installer:
+    needs: arch
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Prepare
+        run: pacman -Syu --noconfirm
+
+      - uses: actions/checkout@v5
+
+      - name: Install twice like a user
+        shell: bash
+        run: |
+          for round in 1 2; do
+            bash < install.sh
+            test "$(readlink "$HOME/.local/bin/moonlight-rz")" = "$HOME/.local/share/moonlight-rz-app/moonlight"
+            test "$(cat "$HOME/.local/share/moonlight-rz-app/commit")" = "$GITHUB_SHA"
+            QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy "$HOME/.local/bin/moonlight-rz" --version
+          done
+          ls -A "$HOME/.local/share"
+          test -f "$HOME/.local/share/applications/moonlight-rz.desktop"
+          test ! -d "$HOME/.local/share/moonlight-rz"

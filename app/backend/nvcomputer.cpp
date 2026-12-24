@@ -29,6 +29,11 @@
 #define SER_SRVCERT "srvcert"
 #define SER_CUSTOMNAME "customname"
 #define SER_NVIDIASOFTWARE "nvidiasw"
+#define SER_ROUTES "routes"
+#define SER_ROUTEADDR "address"
+#define SER_ROUTEPORT "port"
+#define SER_ROUTEMANUAL "manual"
+#define SER_ROUTECHOICE "routechoice"
 
 NvComputer::NvComputer(QSettings& settings)
 {
@@ -46,6 +51,28 @@ NvComputer::NvComputer(QSettings& settings)
                                     settings.value(SER_MANUALPORT, QVariant(DEFAULT_HTTP_PORT)).toUInt());
     this->serverCert = QSslCertificate(settings.value(SER_SRVCERT).toByteArray());
     this->isNvidiaServerSoftware = settings.value(SER_NVIDIASOFTWARE).toBool();
+    this->routeChoice = NvRoute::choiceFromName(settings.value(SER_ROUTECHOICE).toString());
+
+    int routeCount = settings.beginReadArray(SER_ROUTES);
+    for (int i = 0; i < routeCount; i++) {
+        settings.setArrayIndex(i);
+        NvRoute::restore(this->knownRoutes,
+                         NvAddress(settings.value(SER_ROUTEADDR).toString(),
+                                   settings.value(SER_ROUTEPORT, QVariant(DEFAULT_HTTP_PORT)).toUInt()),
+                         settings.value(SER_ROUTEMANUAL).toBool());
+    }
+    settings.endArray();
+
+    if (routeCount == 0) {
+        NvRoute::restore(this->knownRoutes, this->remoteAddress, false);
+        NvRoute::restore(this->knownRoutes, this->ipv6Address, false);
+        NvRoute::restore(this->knownRoutes, this->localAddress, false);
+        NvRoute::restore(this->knownRoutes, this->manualAddress, true);
+    }
+
+    if (NvRoute::classify(this->localAddress.address()) == NvRoute::Tailscale) {
+        this->localAddress = NvAddress();
+    }
 
     int appCount = settings.beginReadArray(SER_APPLIST);
     this->appList.reserve(appCount);
@@ -79,6 +106,7 @@ void NvComputer::setRemoteAddress(QHostAddress address)
     Q_ASSERT(this->externalPort != 0);
 
     this->remoteAddress = NvAddress(address, this->externalPort);
+    NvRoute::remember(this->knownRoutes, this->remoteAddress, false);
 }
 
 void NvComputer::serialize(QSettings& settings, bool serializeApps) const
@@ -99,6 +127,17 @@ void NvComputer::serialize(QSettings& settings, bool serializeApps) const
     settings.setValue(SER_MANUALPORT, manualAddress.port());
     settings.setValue(SER_SRVCERT, serverCert.toPem());
     settings.setValue(SER_NVIDIASOFTWARE, isNvidiaServerSoftware);
+    settings.setValue(SER_ROUTECHOICE, NvRoute::choiceName(routeChoice));
+
+    settings.remove(SER_ROUTES);
+    settings.beginWriteArray(SER_ROUTES);
+    for (int i = 0; i < knownRoutes.count(); i++) {
+        settings.setArrayIndex(i);
+        settings.setValue(SER_ROUTEADDR, knownRoutes.at(i).address.address());
+        settings.setValue(SER_ROUTEPORT, knownRoutes.at(i).address.port());
+        settings.setValue(SER_ROUTEMANUAL, knownRoutes.at(i).manual);
+    }
+    settings.endArray();
 
     // Avoid deleting an existing applist if we couldn't get one
     if (!appList.isEmpty() && serializeApps) {
@@ -124,6 +163,8 @@ bool NvComputer::isEqualSerialized(const NvComputer &that) const
            this->manualAddress == that.manualAddress &&
            this->serverCert == that.serverCert &&
            this->isNvidiaServerSoftware == that.isNvidiaServerSoftware &&
+           this->knownRoutes == that.knownRoutes &&
+           this->routeChoice == that.routeChoice &&
            this->appList == that.appList;
 }
 
@@ -188,6 +229,12 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
         this->activeHttpsPort = DEFAULT_HTTPS_PORT;
     }
 
+    if (!this->localAddress.isNull() &&
+            this->localAddress.address() != http.address().address() &&
+            NvRoute::classify(http.address().address()) == NvRoute::Internet) {
+        this->localAddress.setPort(this->activeHttpsPort + (DEFAULT_HTTP_PORT - DEFAULT_HTTPS_PORT));
+    }
+
     // This is an extension which is not present in GFE. It is present for Sunshine to be able
     // to support dynamic HTTP WAN ports without requiring the user to manually enter the port.
     QString remotePortStr = NvHTTP::getXmlString(serverInfo, "ExternalPort");
@@ -210,6 +257,12 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
 
     this->pairState = NvHTTP::getXmlString(serverInfo, "PairStatus") == "1" ?
                 PS_PAIRED : PS_NOT_PAIRED;
+
+    QString permission = NvHTTP::getXmlString(serverInfo, "Permission");
+    if (this->pairState == PS_PAIRED && !permission.isEmpty()) {
+        this->hostPermissions = permission.toLongLong();
+    }
+
     this->currentGameId = NvHTTP::getCurrentGame(serverInfo);
     this->appVersion = NvHTTP::getXmlString(serverInfo, "appversion");
     this->gfeVersion = NvHTTP::getXmlString(serverInfo, "GfeVersion");
@@ -492,38 +545,147 @@ bool NvComputer::updateAppList(QVector<NvApp> newAppList) {
 QVector<NvAddress> NvComputer::uniqueAddresses() const
 {
     QReadLocker readLocker(&lock);
-    QVector<NvAddress> uniqueAddressList;
+    return NvRoute::order(knownRoutes, NvRoute::ChooseAuto, activeAddress);
+}
 
-    // Start with addresses correctly ordered
-    uniqueAddressList.append(activeAddress);
-    uniqueAddressList.append(localAddress);
-    uniqueAddressList.append(remoteAddress);
-    uniqueAddressList.append(ipv6Address);
-    uniqueAddressList.append(manualAddress);
+QVector<NvAddress> NvComputer::routeAddresses() const
+{
+    QReadLocker readLocker(&lock);
+    return NvRoute::order(knownRoutes, routeChoice, activeAddress);
+}
 
-    // Prune duplicates (always giving precedence to the first)
-    for (int i = 0; i < uniqueAddressList.count(); i++) {
-        if (uniqueAddressList[i].isNull()) {
-            uniqueAddressList.remove(i);
-            i--;
-            continue;
+void NvComputer::restartRoute()
+{
+    routeGeneration++;
+    activeAddress = NvAddress();
+    activeHttpsPort = 0;
+    state = CS_UNKNOWN;
+}
+
+bool NvComputer::setRouteChoice(NvRoute::Choice choice)
+{
+    QWriteLocker writeLocker(&lock);
+
+    if (routeChoice == choice) {
+        return false;
+    }
+
+    routeChoice = choice;
+    restartRoute();
+    return true;
+}
+
+bool NvComputer::addAddress(const NvAddress& address)
+{
+    QWriteLocker writeLocker(&lock);
+
+    if (address.isNull() || NvRoute::classify(address.address()) == NvRoute::Loopback) {
+        return false;
+    }
+
+    manualAddress = address;
+    NvRoute::remember(knownRoutes, address, true);
+    return true;
+}
+
+bool NvComputer::removeAddress(const NvAddress& address)
+{
+    QWriteLocker writeLocker(&lock);
+    bool removed = false;
+
+    for (int i = knownRoutes.count() - 1; i >= 0; i--) {
+        if (knownRoutes.at(i).address == address) {
+            knownRoutes.remove(i);
+            removed = true;
         }
-        for (int j = i + 1; j < uniqueAddressList.count(); j++) {
-            if (uniqueAddressList[i] == uniqueAddressList[j]) {
-                // Always remove the later occurrence
-                uniqueAddressList.remove(j);
-                j--;
+    }
+
+    for (NvAddress* stored : { &localAddress, &remoteAddress, &ipv6Address, &manualAddress }) {
+        if (*stored == address) {
+            *stored = NvAddress();
+            removed = true;
+        }
+    }
+
+    if (removed) {
+        if (activeAddress == address) {
+            restartRoute();
+        }
+        else {
+            routeGeneration++;
+        }
+    }
+
+    return removed;
+}
+
+NvAddress NvComputer::reportedLocalAddress(const NvComputer& that) const
+{
+    if (that.localAddress.address() != that.activeAddress.address() &&
+            NvRoute::classify(that.activeAddress.address()) == NvRoute::Internet) {
+        for (const NvRoute& route : knownRoutes) {
+            if (route.address.address() == that.localAddress.address()) {
+                return route.address;
             }
         }
     }
 
-    // We must have at least 1 address
-    Q_ASSERT(!uniqueAddressList.isEmpty());
+    return that.localAddress;
+}
 
-    return uniqueAddressList;
+void NvComputer::learnAddresses(const NvComputer& that)
+{
+    const NvAddress reportedAddress = reportedLocalAddress(that);
+
+    const auto routes = that.knownRoutes;
+    for (const NvRoute& route : routes) {
+        bool reported = !route.manual && route.address == that.localAddress;
+        NvRoute::remember(knownRoutes, reported ? reportedAddress : route.address, route.manual);
+    }
+
+    NvRoute::remember(knownRoutes, reportedAddress, false);
+    NvRoute::remember(knownRoutes, that.remoteAddress, false);
+    NvRoute::remember(knownRoutes, that.ipv6Address, false);
+    NvRoute::remember(knownRoutes, that.manualAddress, true);
+}
+
+void NvComputer::adoptAddresses()
+{
+    QWriteLocker writeLocker(&lock);
+
+    learnAddresses(*this);
+
+    if (NvRoute::classify(localAddress.address()) == NvRoute::Tailscale) {
+        localAddress = NvAddress();
+    }
+    if (NvRoute::classify(manualAddress.address()) == NvRoute::Loopback) {
+        manualAddress = NvAddress();
+    }
+}
+
+bool NvComputer::setOffline(quint32 generation)
+{
+    QWriteLocker writeLocker(&lock);
+
+    if (generation != routeGeneration || state == CS_OFFLINE) {
+        return false;
+    }
+
+    state = CS_OFFLINE;
+    return true;
 }
 
 bool NvComputer::update(const NvComputer& that)
+{
+    return applyUpdate(that, nullptr);
+}
+
+bool NvComputer::updateFromPoll(const NvComputer& that, quint32 generation)
+{
+    return applyUpdate(that, &generation);
+}
+
+bool NvComputer::applyUpdate(const NvComputer& that, const quint32* pollGeneration)
 {
     bool changed = false;
 
@@ -533,6 +695,30 @@ bool NvComputer::update(const NvComputer& that)
 
     // UUID may not change or we're talking to a new PC
     Q_ASSERT(this->uuid == that.uuid);
+
+    if (pollGeneration != nullptr && *pollGeneration != this->routeGeneration) {
+        return false;
+    }
+
+    bool useRoute = true;
+    if (!that.activeAddress.isNull()) {
+        NvRoute::Kind kind = NvRoute::classify(that.activeAddress.address());
+        useRoute = NvRoute::allows(this->routeChoice, kind);
+        if (useRoute && pollGeneration == nullptr &&
+                this->state == CS_ONLINE && !this->activeAddress.isNull()) {
+            useRoute = kind <= NvRoute::classify(this->activeAddress.address());
+        }
+    }
+
+    if (pollGeneration == nullptr && !this->serverCert.isNull() && that.pairState != PS_PAIRED) {
+        useRoute = false;
+    }
+
+    const QVector<NvRoute> previousRoutes = this->knownRoutes;
+    learnAddresses(that);
+    if (this->knownRoutes != previousRoutes) {
+        changed = true;
+    }
 
 #define ASSIGN_IF_CHANGED(field)       \
     if (this->field != that.field) {   \
@@ -559,17 +745,31 @@ bool NvComputer::update(const NvComputer& that)
         ASSIGN_IF_CHANGED(name);
     }
     ASSIGN_IF_CHANGED_AND_NONEMPTY(macAddress);
-    ASSIGN_IF_CHANGED_AND_NONNULL(localAddress);
+    if (NvRoute::classify(that.localAddress.address()) != NvRoute::Tailscale &&
+            NvRoute::classify(that.localAddress.address()) != NvRoute::Loopback) {
+        const NvAddress reportedAddress = reportedLocalAddress(that);
+        if (this->localAddress != reportedAddress) {
+            this->localAddress = reportedAddress;
+            changed = true;
+        }
+    }
     ASSIGN_IF_CHANGED_AND_NONNULL(remoteAddress);
     ASSIGN_IF_CHANGED_AND_NONNULL(ipv6Address);
-    ASSIGN_IF_CHANGED_AND_NONNULL(manualAddress);
-    ASSIGN_IF_CHANGED(activeHttpsPort);
+    if (NvRoute::classify(that.manualAddress.address()) != NvRoute::Loopback) {
+        ASSIGN_IF_CHANGED_AND_NONNULL(manualAddress);
+    }
     ASSIGN_IF_CHANGED(externalPort);
-    ASSIGN_IF_CHANGED(pairState);
+    if (that.pairState == PS_PAIRED) {
+        this->hostPermissions = that.hostPermissions;
+    }
     ASSIGN_IF_CHANGED(serverCodecModeSupport);
-    ASSIGN_IF_CHANGED(currentGameId);
-    ASSIGN_IF_CHANGED(activeAddress);
-    ASSIGN_IF_CHANGED(state);
+    if (useRoute) {
+        ASSIGN_IF_CHANGED(activeHttpsPort);
+        ASSIGN_IF_CHANGED(pairState);
+        ASSIGN_IF_CHANGED(currentGameId);
+        ASSIGN_IF_CHANGED(activeAddress);
+        ASSIGN_IF_CHANGED(state);
+    }
     ASSIGN_IF_CHANGED(gfeVersion);
     ASSIGN_IF_CHANGED(appVersion);
     ASSIGN_IF_CHANGED(isSupportedServerVersion);

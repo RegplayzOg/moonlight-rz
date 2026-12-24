@@ -19,7 +19,11 @@ class ComputerModel : public QAbstractListModel
         WakeableRole,
         StatusUnknownRole,
         ServerSupportedRole,
-        DetailsRole
+        DetailsRole,
+        RouteChoiceRole,
+        KnownRouteKindsRole,
+        ActiveRouteKindRole,
+        UuidRole
     };
 
 public:
@@ -46,11 +50,22 @@ public:
 
     Q_INVOKABLE void renameComputer(int computerIndex, QString name);
 
+    Q_INVOKABLE void setRouteChoice(int computerIndex, QString choice);
+
+    Q_INVOKABLE QVariantList knownAddresses(QString uuid) const;
+
+    Q_INVOKABLE void checkAddress(QString uuid, QString address);
+
+    Q_INVOKABLE bool addAddress(QString uuid, QString address);
+
+    Q_INVOKABLE void removeAddress(QString uuid, QString address, int port);
+
     Q_INVOKABLE Session* createSessionForCurrentGame(int computerIndex);
 
 signals:
     void pairingCompleted(QVariant error);
     void connectionTestCompleted(int result, QString blockedPorts);
+    void addressCheckCompleted(QString uuid, QString address, QString result);
 
 private slots:
     void handleComputerStateChanged(NvComputer* computer);
@@ -58,6 +73,8 @@ private slots:
     void handlePairingCompleted(NvComputer* computer, QString error);
 
 private:
+    NvComputer* findComputer(const QString& uuid) const;
+
     QVector<NvComputer*> m_Computers;
     ComputerManager* m_ComputerManager;
 };

@@ -50,10 +50,11 @@
 #define SER_SWAPFACEBUTTONS "swapfacebuttons"
 #define SER_CAPTURESYSKEYS "capturesyskeys"
 #define SER_KEEPAWAKE "keepawake"
+#define SER_CLIPBOARDSYNC "clipboardsync"
 #define SER_LANGUAGE "language"
 #define SER_RENDERER "renderer"
 
-#define CURRENT_DEFAULT_VER 2
+#define CURRENT_DEFAULT_VER 3
 
 static StreamingPreferences* s_GlobalPrefs;
 
@@ -152,6 +153,7 @@ void StreamingPreferences::reload()
     swapFaceButtons = settings.value(SER_SWAPFACEBUTTONS, false).toBool();
     keepAwake = settings.value(SER_KEEPAWAKE, true).toBool();
     enableHdr = settings.value(SER_HDR, false).toBool();
+    clipboardSync = settings.value(SER_CLIPBOARDSYNC, true).toBool();
     captureSysKeysMode = static_cast<CaptureSysKeysMode>(settings.value(SER_CAPTURESYSKEYS,
                                                          static_cast<int>(CaptureSysKeysMode::CSK_OFF)).toInt());
     audioConfig = static_cast<AudioConfig>(settings.value(SER_AUDIOCFG,
@@ -186,6 +188,9 @@ void StreamingPreferences::reload()
         if (windowMode == WindowMode::WM_FULLSCREEN && WMUtils::isRunningWayland()) {
             windowMode = WindowMode::WM_FULLSCREEN_DESKTOP;
         }
+    }
+    if (defaultVer < 3 && captureSysKeysMode == CaptureSysKeysMode::CSK_OFF) {
+        captureSysKeysMode = CaptureSysKeysMode::CSK_FULLSCREEN;
     }
 
     // Fixup VCC value to the new settings format with codec and HDR separate
@@ -362,6 +367,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_SWAPFACEBUTTONS, swapFaceButtons);
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
+    settings.setValue(SER_CLIPBOARDSYNC, clipboardSync);
 }
 
 int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool yuv444)

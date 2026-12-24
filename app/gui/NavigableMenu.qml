@@ -4,6 +4,17 @@ import QtQuick.Controls 2.2
 Menu {
     property var initiator
 
+    topPadding: 6
+    bottomPadding: 6
+
+    background: Rectangle {
+        implicitWidth: 220
+        radius: window.pillRadius
+        color: "#151720"
+        border.width: 1
+        border.color: window.cStroke
+    }
+
     onOpened: {
         // If the initiating object currently has keyboard focus,
         // give focus to the first visible and enabled menu item

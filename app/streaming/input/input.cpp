@@ -1,6 +1,7 @@
 #include <Limelight.h>
 #include "SDL_compat.h"
 #include "streaming/session.h"
+#include "streaming/clipboard/clipboardsync.h"
 #include "settings/mappingmanager.h"
 #include "path.h"
 #include "utils.h"
@@ -268,6 +269,11 @@ void SdlInputHandler::setWindow(SDL_Window *window)
     m_Window = window;
 }
 
+void SdlInputHandler::setClipboardSync(ClipboardSync* clipboard)
+{
+    m_Clipboard = clipboard;
+}
+
 void SdlInputHandler::notifyFocusLost()
 {
     // Release mouse cursor when another window is activated (e.g. by using ALT+TAB).
@@ -418,6 +424,15 @@ void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)
     // to tell them apart.
     return;
 #endif
+
+    if (m_Clipboard != nullptr) {
+        if (event->type == SDL_FINGERDOWN) {
+            m_Clipboard->flush();
+        }
+        else if (event->type == SDL_FINGERUP) {
+            m_Clipboard->mouseReleased();
+        }
+    }
 
     if (m_AbsoluteTouchMode) {
         handleAbsoluteFingerEvent(event);

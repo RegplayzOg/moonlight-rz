@@ -1347,7 +1347,7 @@ Flickable {
                                   qsTr("NOTE: Due to a bug in GeForce Experience, this option may not work properly if your host PC has multiple monitors.")
                 }
 
-                Row {
+                Flow {
                     spacing: 5
                     width: parent.width
 
@@ -1420,6 +1420,23 @@ Flickable {
                             updatePref()
                         }
                     }
+                }
+
+                CheckBox {
+                    id: clipboardSyncCheck
+                    hoverEnabled: true
+                    width: parent.width
+                    text: qsTr("Sync the clipboard with the host PC")
+                    font.pointSize:  12
+                    checked: StreamingPreferences.clipboardSync
+                    onCheckedChanged: {
+                        StreamingPreferences.clipboardSync = checked
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 10000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Text copied on either computer can be pasted on the other while streaming. The host must allow Clipboard Set and Clipboard Read for this device.")
                 }
 
                 CheckBox {

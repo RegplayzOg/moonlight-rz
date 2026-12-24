@@ -2,6 +2,7 @@
 
 #include "nvhttp.h"
 #include "nvaddress.h"
+#include "nvroute.h"
 
 #include <QReadWriteLock>
 #include <QSettings>
@@ -48,6 +49,27 @@ public:
 
     bool
     update(const NvComputer& that);
+
+    bool
+    updateFromPoll(const NvComputer& that, quint32 generation);
+
+    bool
+    setRouteChoice(NvRoute::Choice choice);
+
+    bool
+    addAddress(const NvAddress& address);
+
+    bool
+    removeAddress(const NvAddress& address);
+
+    void
+    adoptAddresses();
+
+    bool
+    setOffline(quint32 generation);
+
+    QVector<NvAddress>
+    routeAddresses() const;
 
     bool
     wake() const;
@@ -99,6 +121,7 @@ public:
     int serverCodecModeSupport;
     QString gpuModel;
     bool isSupportedServerVersion;
+    qint64 hostPermissions = -1;
 
     // Persisted traits
     NvAddress localAddress;
@@ -112,11 +135,23 @@ public:
     QSslCertificate serverCert;
     QVector<NvApp> appList;
     bool isNvidiaServerSoftware;
+    QVector<NvRoute> knownRoutes;
+    NvRoute::Choice routeChoice = NvRoute::ChooseAuto;
     // Remember to update isEqualSerialized() when adding fields here!
 
     // Synchronization
     mutable CopySafeReadWriteLock lock;
 
+    quint32 routeGeneration = 0;
+
 private:
+    bool applyUpdate(const NvComputer& that, const quint32* pollGeneration);
+
+    void learnAddresses(const NvComputer& that);
+
+    NvAddress reportedLocalAddress(const NvComputer& that) const;
+
+    void restartRoute();
+
     uint16_t externalPort;
 };
