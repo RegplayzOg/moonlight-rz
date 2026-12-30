@@ -4,7 +4,7 @@ import QtQuick.Layouts 1.3
 
 ToolButton {
     property string iconSource
-    property color accent: "#e7d6f5"
+    property color accent: "#f4e4bc"
 
     id: btn
     activeFocusOnTab: true
@@ -12,7 +12,7 @@ ToolButton {
     icon.source: iconSource
     icon.width: 18
     icon.height: 18
-    icon.color: (hovered || activeFocus) ? "#0b0c10" : "#ecebf3"
+    icon.color: (hovered || activeFocus) ? "#0b1228" : "#eef2fd"
 
     implicitWidth: 32
     implicitHeight: 28
@@ -22,7 +22,7 @@ ToolButton {
     background: Rectangle {
         radius: 7
         color: btn.pressed ? Qt.darker(btn.accent, 1.15)
-             : (btn.hovered || btn.activeFocus) ? btn.accent : "#1a1c24"
+             : (btn.hovered || btn.activeFocus) ? btn.accent : "#1e2950"
         Behavior on color { ColorAnimation { duration: 160 } }
     }
 

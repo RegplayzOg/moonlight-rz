@@ -64,7 +64,7 @@ CenteredGridView {
             errorDialog.text = qsTr("Unable to connect to the specified PC.")
 
             if (detectedPortBlocking) {
-                errorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking Moonlight. Streaming over the Internet may not work while connected to this network.")
+                errorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking rzgc. Streaming over the Internet may not work while connected to this network.")
             }
             else {
                 errorDialog.helpText = qsTr("Click the Help button for possible solutions.")
@@ -103,23 +103,25 @@ CenteredGridView {
     {
         switch (kind) {
         case "tailscale":
-            return window.cIce
+            return window.cGlow
         case "internet":
-            return window.cPink
+            return window.cHaze
         default:
-            return window.cLavender
+            return window.cMoon
         }
     }
 
     Row {
         anchors.centerIn: parent
-        spacing: 5
+        spacing: 14
         visible: pcGrid.count === 0
 
-        BusyIndicator {
+        MoonPhase {
             id: searchSpinner
+            width: 48
+            height: 48
             visible: StreamingPreferences.enableMdns
-            running: visible
+            searching: visible
         }
 
         Label {
@@ -168,9 +170,9 @@ CenteredGridView {
 
         background: Rectangle {
             radius: 14
-            color: pcTile.lit ? "#f0151720" : window.cPill
+            color: pcTile.lit ? "#f21a2447" : window.cPill
             border.width: 1
-            border.color: pcTile.lit ? window.cLavender : window.cStroke
+            border.color: pcTile.lit ? window.cMoon : window.cStroke
             Behavior on color { ColorAnimation { duration: 180 } }
             Behavior on border.color { ColorAnimation { duration: 180 } }
         }
@@ -183,17 +185,17 @@ CenteredGridView {
             height: 22
             radius: 6
             width: statusText.implicitWidth + 16
-            color: model.statusUnknown ? "#1a1c24"
+            color: model.statusUnknown ? "#1e2950"
                  : !model.online ? window.cWarn
-                 : !model.paired ? window.cIce
-                 : window.cLavender
+                 : !model.paired ? window.cGlow
+                 : window.cMoon
 
             Label {
                 id: statusText
                 anchors.centerIn: parent
                 font.family: window.monoFamily
                 font.pixelSize: 11
-                color: model.statusUnknown ? window.cMuted : "#0b0c10"
+                color: model.statusUnknown ? window.cMuted : "#0b1228"
                 text: model.statusUnknown ? "..."
                     : !model.online ? qsTr("offline")
                     : !model.paired ? qsTr("pair")
@@ -236,7 +238,7 @@ CenteredGridView {
                 background: Rectangle {
                     implicitWidth: 270
                     radius: window.pillRadius
-                    color: "#151720"
+                    color: "#121b38"
                     border.width: 1
                     border.color: window.cStroke
                 }
@@ -278,42 +280,38 @@ CenteredGridView {
             }
         }
 
-        Image {
-            id: pcIcon
+        MoonPhase {
+            id: pcMoon
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            anchors.topMargin: 38
-            source: "qrc:/res/desktop_windows-48px.svg"
-            sourceSize {
-                width: 84
-                height: 84
-            }
-            opacity: model.online ? 0.95 : 0.4
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+            anchors.topMargin: 46
+            width: 78
+            height: 78
+            searching: model.statusUnknown
+            phase: !model.online ? 0 : !model.paired ? 0.5 : 1
         }
 
-        Image {
-            id: stateIcon
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: -7
-            visible: !model.statusUnknown && (!model.online || !model.paired)
-            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
-            sourceSize {
-                width: 30
-                height: 30
-            }
-        }
+        Rectangle {
+            anchors.right: pcMoon.right
+            anchors.bottom: pcMoon.bottom
+            anchors.rightMargin: -6
+            anchors.bottomMargin: -4
+            width: 32
+            height: 32
+            radius: 16
+            color: window.cBase
+            border.width: 1
+            border.color: window.cStroke
+            visible: !model.statusUnknown && model.online && !model.paired
 
-        BusyIndicator {
-            id: statusUnknownSpinner
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: -7
-            width: 34
-            height: 34
-            visible: model.statusUnknown
-            running: visible
+            Image {
+                anchors.centerIn: parent
+                source: "qrc:/res/baseline-lock-24px.svg"
+                sourceSize {
+                    width: 18
+                    height: 18
+                }
+            }
         }
 
         RowLayout {
@@ -443,7 +441,7 @@ CenteredGridView {
         onClicked: {
             if (model.online) {
                 if (!model.serverSupported) {
-                    errorDialog.text = qsTr("The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.").arg(model.name)
+                    errorDialog.text = qsTr("The version of GeForce Experience on %1 is not supported by this build of rzgc. You must update rzgc to stream from %1.").arg(model.name)
                     errorDialog.helpText = ""
                     errorDialog.open()
                 }
@@ -541,22 +539,22 @@ CenteredGridView {
         standardButtons: Dialog.Ok
 
         onAboutToShow: {
-            testConnectionDialog.text = qsTr("Moonlight is testing your network connection to determine if any required ports are blocked.") + "\n\n" + qsTr("This may take a few seconds…")
+            testConnectionDialog.text = qsTr("rzgc is testing your network connection to determine if any required ports are blocked.") + "\n\n" + qsTr("This may take a few seconds…")
             showSpinner = true
         }
 
         function connectionTestComplete(result, blockedPorts)
         {
             if (result === -1) {
-                text = qsTr("The network test could not be performed because none of Moonlight's connection testing servers were reachable from this PC. Check your Internet connection or try again later.")
+                text = qsTr("The network test could not be performed because none of rzgc's connection testing servers were reachable from this PC. Check your Internet connection or try again later.")
                 imageSrc = "qrc:/res/baseline-warning-24px.svg"
             }
             else if (result === 0) {
-                text = qsTr("This network does not appear to be blocking Moonlight. If you still have trouble connecting, check your PC's firewall settings.") + "\n\n" + qsTr("If you are trying to stream over the Internet, install the Moonlight Internet Hosting Tool on your gaming PC and run the included Internet Streaming Tester to check your gaming PC's Internet connection.")
+                text = qsTr("This network does not appear to be blocking rzgc. If you still have trouble connecting, check your PC's firewall settings.") + "\n\n" + qsTr("If you are trying to stream over the Internet, install the rzgc Internet Hosting Tool on your gaming PC and run the included Internet Streaming Tester to check your gaming PC's Internet connection.")
                 imageSrc = "qrc:/res/baseline-check_circle_outline-24px.svg"
             }
             else {
-                text = qsTr("Your PC's current network connection seems to be blocking Moonlight. Streaming over the Internet may not work while connected to this network.") + "\n\n" + qsTr("The following network ports were blocked:") + "\n"
+                text = qsTr("Your PC's current network connection seems to be blocking rzgc. Streaming over the Internet may not work while connected to this network.") + "\n\n" + qsTr("The following network ports were blocked:") + "\n"
                 text += blockedPorts
                 imageSrc = "qrc:/res/baseline-error_outline-24px.svg"
             }
@@ -667,7 +665,7 @@ CenteredGridView {
                 refresh()
             }
             else {
-                message = qsTr("%1 is not an address Moonlight can use.").arg(typed)
+                message = qsTr("%1 is not an address rzgc can use.").arg(typed)
             }
             addressText.forceActiveFocus()
         }
@@ -703,7 +701,7 @@ CenteredGridView {
                 unanswered = typed
                 break
             default:
-                message = qsTr("%1 is not an address Moonlight can use.").arg(typed)
+                message = qsTr("%1 is not an address rzgc can use.").arg(typed)
                 break
             }
         }

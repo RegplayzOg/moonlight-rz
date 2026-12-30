@@ -10,7 +10,7 @@ Menu {
     background: Rectangle {
         implicitWidth: 220
         radius: window.pillRadius
-        color: "#151720"
+        color: "#121b38"
         border.width: 1
         border.color: window.cStroke
     }

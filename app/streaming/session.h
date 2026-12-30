@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <QMap>
 #include <QSemaphore>
 #include <QQuickWindow>
@@ -107,6 +108,8 @@ public:
     Q_INVOKABLE bool initialize(QQuickWindow* qtWindow);
     Q_INVOKABLE void start();
     Q_INVOKABLE void interrupt();
+    Q_INVOKABLE Session* again(int waitMs);
+    Q_INVOKABLE bool wasDropped() const;
     Q_PROPERTY(QStringList launchWarnings MEMBER m_LaunchWarnings NOTIFY launchWarningsChanged);
 
     static
@@ -150,6 +153,7 @@ private:
     void exec();
 
     bool startConnectionAsync();
+    bool waitForComputer();
 
     bool validateLaunch(SDL_Window* testWindow);
 
@@ -263,6 +267,9 @@ private:
     Uint32 m_FullScreenFlag;
     QQuickWindow* m_QtWindow;
     bool m_UnexpectedTermination;
+    std::atomic<bool> m_Dropped;
+    std::atomic<bool> m_Interrupted;
+    int m_WaitMs;
     SdlInputHandler* m_InputHandler;
     int m_MouseEmulationRefCount;
     int m_FlushingWindowEventsRef;

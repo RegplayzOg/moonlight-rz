@@ -174,9 +174,9 @@ CenteredGridView {
 
         background: Rectangle {
             radius: 14
-            color: (parent.hovered || parent.highlighted) ? "#f0151720" : "transparent"
+            color: (parent.hovered || parent.highlighted) ? "#f21a2447" : "transparent"
             border.width: (parent.hovered || parent.highlighted) ? 1 : 0
-            border.color: window.cLavender
+            border.color: window.cMoon
         }
 
         Image {
@@ -244,7 +244,7 @@ CenteredGridView {
                     ToolTip.timeout: 3000
                     ToolTip.visible: hovered
 
-                    Material.background: "#D0808080"
+                    Material.background: "#D01e2950"
                 }
 
                 RoundButton {
@@ -270,7 +270,7 @@ CenteredGridView {
                     ToolTip.timeout: 3000
                     ToolTip.visible: hovered
 
-                    Material.background: "#D0808080"
+                    Material.background: "#D01e2950"
                 }
             }
         }

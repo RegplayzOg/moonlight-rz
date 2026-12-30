@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="https://github.com/RegplayzOg/moonlight-rz.git"
-RELEASE="https://github.com/RegplayzOg/moonlight-rz/releases/download/linux-latest"
-PACKAGE="moonlight-rz-arch-x86_64.tar.gz"
-SRC="${XDG_DATA_HOME:-$HOME/.local/share}/moonlight-rz"
-PREBUILT="${XDG_DATA_HOME:-$HOME/.local/share}/moonlight-rz-app"
+REPO="https://github.com/RegplayzOg/rzgc.git"
+RELEASE="https://github.com/RegplayzOg/rzgc/releases/latest/download"
+PACKAGE="rzgc-arch-x86_64.tar.gz"
+SRC="${XDG_DATA_HOME:-$HOME/.local/share}/rzgc"
+PREBUILT="${XDG_DATA_HOME:-$HOME/.local/share}/rzgc-app"
 BIN="$HOME/.local/bin"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+OLD="${XDG_DATA_HOME:-$HOME/.local/share}/moonlight-rz"
 ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 
-say() { printf '\033[1;35m[moonlight-rz]\033[0m %s\n' "$*"; }
+say() { printf '\033[1;35m[rzgc]\033[0m %s\n' "$*"; }
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
@@ -48,7 +49,7 @@ cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
 trap cleanup EXIT
 
 fetch_prebuilt() {
-    command -v pacman >/dev/null 2>&1 && [ "$(uname -m)" = "x86_64" ] && [ -z "${MOONLIGHT_RZ_SOURCE:-}" ] || return 1
+    command -v pacman >/dev/null 2>&1 && [ "$(uname -m)" = "x86_64" ] && [ -z "${RZGC_SOURCE:-}" ] || return 1
     mkdir -p "$(dirname "$PREBUILT")"
     TMP="$(mktemp -d "$PREBUILT.XXXXXX")" || { TMP=""; return 1; }
     say "downloading the ready-made build"
@@ -57,7 +58,7 @@ fetch_prebuilt() {
     (cd "$TMP" && sha256sum -c --status "$PACKAGE.sha256") || { say "the download is damaged"; return 1; }
     mkdir "$TMP/app"
     tar -xzf "$TMP/$PACKAGE" -C "$TMP/app" || { say "the download could not be unpacked"; return 1; }
-    if ! runs "$TMP/app/moonlight"; then
+    if ! runs "$TMP/app/rzgc"; then
         say "the ready-made build needs newer system packages than this machine has"
         say "to use it, stop this with Ctrl+C, run 'sudo pacman -Syu', then run this again"
         return 1
@@ -116,6 +117,10 @@ fi
 
 build_from_source() {
     if command -v pacman >/dev/null 2>&1; then ensure_packages base-devel git pkgconf wayland-protocols vulkan-headers; fi
+    if [ -d "$OLD/.git" ] && [ ! -e "$SRC" ]; then
+        mv "$OLD" "$SRC"
+        git -C "$SRC" remote set-url origin "$REPO"
+    fi
     if [ -d "$SRC/.git" ]; then
         say "updating source"
         git -C "$SRC" pull --ff-only
@@ -149,27 +154,33 @@ build_from_source() {
 }
 
 if fetch_prebuilt; then
-    EXE="$PREBUILT/moonlight"
-    ICON="$PREBUILT/moonlight.svg"
+    EXE="$PREBUILT/rzgc"
+    ICON="$PREBUILT/rzgc.svg"
 else
     say "building from source instead"
     build_from_source
 fi
 
 mkdir -p "$BIN" "$APPS" "$ICONS"
-ln -sf "$EXE" "$BIN/moonlight-rz"
-cp -f "$ICON" "$ICONS/moonlight-rz.svg"
-cat > "$APPS/moonlight-rz.desktop" <<EOF
+ln -sf "$EXE" "$BIN/rzgc"
+cp -f "$ICON" "$ICONS/rzgc.svg"
+cat > "$APPS/rzgc.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Moonlight RZ
+Name=rzgc
 Comment=Stream your PC desktop
-Exec=$BIN/moonlight-rz
-Icon=moonlight-rz
+Exec=$BIN/rzgc
+Icon=rzgc
 StartupWMClass=com.moonlight_stream.Moonlight
 Terminal=false
 Categories=Game;Network;
 EOF
 
-say "installed: run 'moonlight-rz' or open Moonlight RZ from your launcher"
-nohup "$BIN/moonlight-rz" </dev/null >/dev/null 2>&1 &
+if [ -e "$BIN/moonlight-rz" ] || [ -L "$BIN/moonlight-rz" ]; then
+    ln -sf "$BIN/rzgc" "$BIN/moonlight-rz"
+fi
+rm -rf "$OLD-app" "$OLD-app.old"
+rm -f "$APPS/moonlight-rz.desktop" "$ICONS/moonlight-rz.svg"
+
+say "installed: run 'rzgc' or open rzgc from your launcher"
+nohup "$BIN/rzgc" </dev/null >/dev/null 2>&1 &

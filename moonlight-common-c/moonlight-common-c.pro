@@ -74,6 +74,10 @@ SOURCES += \
     $$COMMON_C_DIR/src/VideoDepacketizer.c \
     $$COMMON_C_DIR/src/VideoFormats.c \
     $$COMMON_C_DIR/src/VideoStream.c
+linux {
+    SOURCES += $$PWD/hold_on.c
+    DEFINES += sendmsg=keep_sendmsg
+}
 HEADERS += \
     $$COMMON_C_DIR/src/Limelight.h
 INCLUDEPATH += \

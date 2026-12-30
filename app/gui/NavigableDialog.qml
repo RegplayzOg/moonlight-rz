@@ -6,10 +6,10 @@ Dialog {
     modal: true
     anchors.centerIn: Overlay.overlay
 
-    Material.background: "#151720"
+    Material.background: "#121b38"
 
     Overlay.modal: Rectangle {
-        color: "#b805060a"
+        color: "#b8060a18"
         Behavior on opacity { NumberAnimation { duration: 150 } }
     }
 

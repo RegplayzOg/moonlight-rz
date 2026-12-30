@@ -3,6 +3,7 @@
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
 #include "streaming/clipboard/clipboardsync.h"
+#include "backend/computermanager.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -47,6 +48,7 @@
 #include <QClipboard>
 #include <QRandomGenerator>
 #include <QSettings>
+#include <QElapsedTimer>
 
 #include <math.h>
 #include <stdarg.h>
@@ -89,17 +91,47 @@ void Session::clStageFailed(int stage, int errorCode)
 {
     // Perform the port test now, while we're on the async connection thread and not blocking the UI.
     unsigned int portFlags = LiGetPortFlagsFromStage(stage);
-    s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+    s_ActiveSession->m_PortTestResults = s_ActiveSession->m_WaitMs > 0 ? 0 : LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
 
     char failingPorts[128];
     LiStringifyPortFlags(portFlags, ", ", failingPorts, sizeof(failingPorts));
     emit s_ActiveSession->stageFailed(QString::fromLocal8Bit(LiGetStageName(stage)), errorCode, QString(failingPorts));
 }
 
+bool Session::wasDropped() const
+{
+    return m_Dropped;
+}
+
+Session* Session::again(int waitMs)
+{
+    Session* next = new Session(m_Computer, m_App, m_Preferences);
+    next->m_WaitMs = qMax(1, waitMs);
+    return next;
+}
+
+static bool isDrop(int errorCode, bool reconnecting)
+{
+    switch (errorCode) {
+    case ML_ERROR_NO_VIDEO_TRAFFIC:
+    case ML_ERROR_NO_VIDEO_FRAME:
+        return reconnecting;
+    case ML_ERROR_GRACEFUL_TERMINATION:
+    case ML_ERROR_PROTECTED_CONTENT:
+    case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
+    case ML_ERROR_FRAME_CONVERSION:
+        return false;
+    default:
+        return true;
+    }
+}
+
 void Session::clConnectionTerminated(int errorCode)
 {
+    s_ActiveSession->m_Dropped = isDrop(errorCode, s_ActiveSession->m_WaitMs > 0);
+
     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
-    s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+    s_ActiveSession->m_PortTestResults = s_ActiveSession->m_Dropped ? 0 : LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
 
     // Display the termination dialog if this was not intended
     switch (errorCode) {
@@ -574,6 +606,9 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
       m_AudioMuted(false),
       m_QtWindow(nullptr),
       m_UnexpectedTermination(true), // Failure prior to streaming is unexpected
+      m_Dropped(false),
+      m_Interrupted(false),
+      m_WaitMs(0),
       m_InputHandler(nullptr),
       m_MouseEmulationRefCount(0),
       m_FlushingWindowEventsRef(0),
@@ -970,7 +1005,7 @@ void Session::emitLaunchWarning(QString text)
 bool Session::validateLaunch(SDL_Window* testWindow)
 {
     if (!m_Computer->isSupportedServerVersion) {
-        emit displayLaunchError(tr("The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.").arg(m_Computer->name));
+        emit displayLaunchError(tr("The version of GeForce Experience on %1 is not supported by this build of rzgc. You must update rzgc to stream from %1.").arg(m_Computer->name));
         return false;
     }
 
@@ -1199,7 +1234,7 @@ bool Session::validateLaunch(SDL_Window* testWindow)
 
     // Check for unmapped gamepads
     if (!SdlInputHandler::getUnmappedGamepads().isEmpty()) {
-        emitLaunchWarning(tr("An attached gamepad has no mapping and won't be usable. Visit the Moonlight help to resolve this."));
+        emitLaunchWarning(tr("An attached gamepad has no mapping and won't be usable. Visit the rzgc help to resolve this."));
     }
 
     {
@@ -1741,8 +1776,31 @@ public:
 };
 
 // Called in a non-main thread
+bool Session::waitForComputer()
+{
+    QElapsedTimer waited;
+    waited.start();
+
+    while (!m_Interrupted) {
+        if (findComputer(m_Computer)) {
+            return !m_Interrupted;
+        }
+        if (waited.elapsed() >= m_WaitMs) {
+            emit displayLaunchError(tr("%1 did not come back. Check the network on both PCs, then connect again.").arg(m_Computer->name));
+            return false;
+        }
+        QThread::msleep(400);
+    }
+
+    return false;
+}
+
 bool Session::startConnectionAsync()
 {
+    if (m_WaitMs > 0 && !waitForComputer()) {
+        return false;
+    }
+
     // The UI should have ensured the old game was already quit
     // if we decide to stream a different game.
     Q_ASSERT(m_Computer->currentGameId == 0 ||
@@ -1918,6 +1976,10 @@ void Session::start()
     // We're now active
     s_ActiveSession = this;
 
+    if (!m_Interrupted) {
+        SDL_FlushEvent(SDL_QUIT);
+    }
+
     // Initialize the gamepad code with our preferences
     // NB: m_InputHandler must be initialize before starting the connection.
     m_InputHandler = new SdlInputHandler(*m_Preferences, m_StreamConfig.width, m_StreamConfig.height);
@@ -1931,6 +1993,8 @@ void Session::start()
 
 void Session::interrupt()
 {
+    m_Interrupted = true;
+
     // Stop any connection in progress
     LiInterruptConnection();
 
@@ -1947,6 +2011,7 @@ void Session::exec()
     if (!m_AsyncConnectionSuccess) {
         delete m_InputHandler;
         m_InputHandler = nullptr;
+        SDL_FlushEvent(SDL_QUIT);
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         QThreadPool::globalInstance()->start(new DeferredSessionCleanupTask(this));
         return;
@@ -2008,7 +2073,7 @@ void Session::exec()
 #ifdef Q_OS_DARWIN
     std::string windowName = QString(m_Computer->name).toStdString();
 #else
-    std::string windowName = QString(m_Computer->name + " - Moonlight").toStdString();
+    std::string windowName = QString(m_Computer->name + " - rzgc").toStdString();
 #endif
 
     m_Window = SDL_CreateWindow(windowName.c_str(),

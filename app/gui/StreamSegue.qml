@@ -15,9 +15,70 @@ Item {
                                            qsTr("Starting %1...").arg(appName)
     property bool isResume : false
     property bool quitAfter : false
+    property bool retrying: false
+    property bool retryPending: false
+    property bool stopped: false
+    property real retryUntil: 0
+    property real startedAt: 0
+    property int quickDrops: 0
+
+    function shouldRetry()
+    {
+        if (stopped || !session) {
+            return false
+        }
+        if (session.wasDropped()) {
+            return quickDrops < 5
+        }
+        return retrying && Date.now() < retryUntil
+    }
+
+    function beginRetry()
+    {
+        var now = Date.now()
+        if (startedAt > 0) {
+            quickDrops = now - startedAt >= 10000 ? 0 : quickDrops + 1
+        }
+        if (!retrying) {
+            retryUntil = now + 60000
+        }
+        startedAt = 0
+        retrying = true
+        retryPending = true
+        streamSegueErrorDialog.text = ""
+        stageText = qsTr("Reconnecting")
+        hintText.text = qsTr("The connection dropped. Getting you back to your PC…")
+        hintText.visible = true
+        stageIndicator.visible = true
+        stageIndicator.spinning = true
+        SdlGamepadKeyNavigation.enable()
+        window.visible = true
+    }
+
+    function stopRetrying()
+    {
+        if (stopped) {
+            return
+        }
+        stopped = true
+        stageText = qsTr("Stopping")
+        hintText.visible = false
+        if (retryTimer.running) {
+            retryTimer.stop()
+            sessionFinished(0)
+            sessionReadyForDeletion()
+        }
+        else if (session) {
+            session.interrupt()
+        }
+    }
 
     function stageStarting(stage)
     {
+        if (retrying) {
+            return
+        }
+
         // Update the spinner text
         stageText = qsTr("Starting %1...").arg(stage)
     }
@@ -34,6 +95,9 @@ Item {
 
     function connectionStarted()
     {
+        startedAt = Date.now()
+        retrying = false
+
         // Hide the UI contents so the user doesn't
         // see them briefly when we pop off the StackView
         stageIndicator.visible = false
@@ -62,8 +126,16 @@ Item {
 
     function sessionFinished(portTestResult)
     {
+        if (shouldRetry()) {
+            beginRetry()
+            return
+        }
+        if (stopped) {
+            streamSegueErrorDialog.text = ""
+        }
+
         if (portTestResult !== 0 && portTestResult !== -1 && streamSegueErrorDialog.text) {
-            streamSegueErrorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking Moonlight. Streaming over the Internet may not work while connected to this network.")
+            streamSegueErrorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking rzgc. Streaming over the Internet may not work while connected to this network.")
         }
 
         // Re-enable GUI gamepad usage now
@@ -95,10 +167,38 @@ Item {
 
     function sessionReadyForDeletion()
     {
+        if (retryPending) {
+            retryPending = false
+            var next = session.again(Math.max(3000, retryUntil - Date.now()))
+            session = next
+            gc()
+            connectSession()
+            retryTimer.start()
+            return
+        }
+
         // Garbage collect the Session object since it's pretty heavyweight
         // and keeps other libraries (like SDL_TTF) around until it is deleted.
         session = null
         gc()
+    }
+
+    function connectSession()
+    {
+        session.stageStarting.connect(stageStarting)
+        session.stageFailed.connect(stageFailed)
+        session.connectionStarted.connect(connectionStarted)
+        session.displayLaunchError.connect(displayLaunchError)
+        session.quitStarting.connect(quitStarting)
+        session.sessionFinished.connect(sessionFinished)
+        session.readyForDeletion.connect(sessionReadyForDeletion)
+    }
+
+    Keys.onEscapePressed: function(event) {
+        event.accepted = retrying
+        if (retrying) {
+            stopRetrying()
+        }
     }
 
     StackView.onDeactivating: {
@@ -114,13 +214,7 @@ Item {
         toolBar.visible = false
 
         // Hook up our signals
-        session.stageStarting.connect(stageStarting)
-        session.stageFailed.connect(stageFailed)
-        session.connectionStarted.connect(connectionStarted)
-        session.displayLaunchError.connect(displayLaunchError)
-        session.quitStarting.connect(quitStarting)
-        session.sessionFinished.connect(sessionFinished)
-        session.readyForDeletion.connect(sessionReadyForDeletion)
+        connectSession()
 
         // Ensure the SystemProperties async thread is finished,
         // since it may currently be using the SDL video subsystem
@@ -128,6 +222,15 @@ Item {
 
         // Kick off the stream
         streamLoader.active = true
+    }
+
+    Timer {
+        id: retryTimer
+        interval: 1000
+        onTriggered: {
+            streamLoader.active = false
+            streamLoader.active = true
+        }
     }
 
     Timer {
@@ -153,8 +256,10 @@ Item {
             // in the hintText control itself to synchronize
             // with Session.exec() which requires no concurrent
             // gamepad usage.
-            hintText.text = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(SdlGamepadKeyNavigation.getConnectedGamepads() > 0 ?
+            if (!retrying) {
+                hintText.text = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(SdlGamepadKeyNavigation.getConnectedGamepads() > 0 ?
                                                   qsTr("Start+Select+L1+R1") : qsTr("Ctrl+Alt+Shift+Q"))
+            }
 
             // Stop GUI gamepad usage now
             SdlGamepadKeyNavigation.disable()
@@ -176,7 +281,7 @@ Item {
 
             // Display the toasts together in a vertical centered arrangement
             var yOffset = 12
-            for (var i = 0; i < session.launchWarnings.length; i++) {
+            for (var i = 0; !retrying && i < session.launchWarnings.length; i++) {
                 var text = session.launchWarnings[i]
                 console.warn(text)
 
@@ -208,7 +313,7 @@ Item {
 
             background: Rectangle {
                 radius: window.pillRadius
-                color: "#151720"
+                color: "#121b38"
                 border.width: 1
                 border.color: window.cStroke
             }
@@ -233,5 +338,15 @@ Item {
         horizontalAlignment: Text.AlignHCenter
 
         wrapMode: Text.Wrap
+    }
+
+    PillButton {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: stageIndicator.bottom
+        anchors.topMargin: 24
+        hitMargin: 6
+        visible: streamSegue.retrying && !streamSegue.stopped
+        text: qsTr("Stop trying")
+        onClicked: streamSegue.stopRetrying()
     }
 }

@@ -10,12 +10,12 @@ Column {
     width: Math.max(0, parent.width - 40)
     spacing: 14
 
-    BusyIndicator {
+    MoonPhase {
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 48
-        height: 48
+        width: 64
+        height: 64
         opacity: parent.spinning ? 1 : 0
-        running: parent.visible && parent.spinning
+        searching: parent.visible && parent.spinning
     }
 
     Label {

@@ -1,0 +1,207 @@
+---
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+      - next
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: read
+        run: echo "version=$(cat app/version.txt)" >> "$GITHUB_OUTPUT"
+
+  drop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Short network drops must not end the stream
+        run: sudo bash tests/drop/run.sh
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    env:
+      PACKAGE: rzgc-arch-x86_64.tar.gz
+    steps:
+      - name: Install packages
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git pkgconf qt6-base qt6-declarative \
+            qt6-svg qt6-wayland sdl2 sdl2_ttf ffmpeg openssl opus libva libvdpau libpulse alsa-lib \
+            libdrm libxkbcommon wayland-protocols expat vulkan-headers wl-clipboard
+
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Build
+        run: |
+          mkdir build
+          cd build
+          qmake6 ../moonlight-qt.pro CONFIG+=release
+          make -j"$(nproc)" release
+
+      - name: Package
+        run: |
+          mkdir dist
+          install -s -m 755 build/app/moonlight dist/rzgc
+          cp app/res/moonlight.svg dist/rzgc.svg
+          cp LICENSE dist/
+          echo "$GITHUB_SHA" > dist/commit
+          tar -czf "$PACKAGE" --owner=0 --group=0 -C dist .
+          sha256sum "$PACKAGE" > "$PACKAGE.sha256"
+
+      - name: Start check
+        run: |
+          mkdir check
+          tar -xzf "$PACKAGE" -C check
+          QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy LD_BIND_NOW=1 timeout 60 check/rzgc --version
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rzgc-arch
+          path: rzgc-arch-x86_64.tar.gz*
+          compression-level: 0
+          if-no-files-found: error
+
+  appimage:
+    needs: version
+    uses: ./.github/workflows/build-appimage.yml
+    with:
+      ci_version: ${{ needs.version.outputs.version }}
+
+  windows:
+    needs: version
+    runs-on: windows-2025
+    env:
+      CI_VERSION: ${{ needs.version.outputs.version }}
+      QT_VERSION: 6.12.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Download dependencies
+        run: powershell ./setup-deps.ps1
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: false
+          add-tools-to-path: false
+          tools: tools_qtcreator_gui
+          version: ${{ env.QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+
+      - name: Build
+        shell: cmd
+        run: |
+          set "PATH=%QT_PATH%;%PATH%"
+          scripts\build-arch.bat Release x64
+        env:
+          QT_PATH: ${{ runner.workspace }}\Qt\${{ env.QT_VERSION }}\msvc2022_64\bin
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Move-Item build/deploy-x64-release rzgc
+          Move-Item rzgc/Moonlight.exe rzgc/rzgc.exe
+          Remove-Item rzgc/portable.dat.inactive -ErrorAction SilentlyContinue
+          Copy-Item LICENSE rzgc/LICENSE.txt
+          7z a rzgc-windows-x64.zip rzgc
+
+      - name: Start check
+        shell: pwsh
+        run: |
+          $p = Start-Process rzgc/rzgc.exe -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { throw "closed by itself with code $($p.ExitCode)" }
+          Stop-Process $p
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rzgc-windows
+          path: rzgc-windows-x64.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [version, drop, arch, appimage, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          cd files
+          mv rzgc-*-x86_64.AppImage rzgc-linux-x86_64.AppImage
+          cat > ../notes.md <<NOTES
+          **Windows:** download \`rzgc-windows-x64.zip\`, unpack it and open \`rzgc.exe\`.
+
+          **Arch Linux:** \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | bash\`
+
+          **Other Linux:** download \`rzgc-linux-x86_64.AppImage\`, allow it to run and open it.
+
+          Built from $GITHUB_SHA.
+          NOTES
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" * --clobber
+            gh release edit "$TAG" --notes-file ../notes.md
+          else
+            gh release create "$TAG" * --target "$GITHUB_SHA" --title "rzgc ${TAG#v}" --notes-file ../notes.md --latest
+          fi
+
+  installer:
+    needs: publish
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Prepare
+        run: pacman -Syu --noconfirm
+
+      - uses: actions/checkout@v5
+
+      - name: Install over the old version, then again
+        shell: bash
+        run: |
+          share="$HOME/.local/share"
+          mkdir -p "$share/moonlight-rz-app" "$share/applications" "$HOME/.local/bin"
+          touch "$share/moonlight-rz-app/moonlight" "$share/applications/moonlight-rz.desktop"
+          ln -s "$share/moonlight-rz-app/moonlight" "$HOME/.local/bin/moonlight-rz"
+          for round in 1 2; do
+            bash < install.sh
+            test "$(readlink "$HOME/.local/bin/rzgc")" = "$share/rzgc-app/rzgc"
+            test "$(cat "$share/rzgc-app/commit")" = "$GITHUB_SHA"
+            for name in rzgc moonlight-rz; do
+              QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy "$HOME/.local/bin/$name" --version
+            done
+          done
+          test -f "$share/applications/rzgc.desktop"
+          test ! -e "$share/applications/moonlight-rz.desktop"
+          test ! -e "$share/moonlight-rz-app"
+          test ! -d "$share/rzgc"

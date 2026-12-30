@@ -23,7 +23,6 @@ private:
 
     int compareVersion(QVector<int>& version1, QVector<int>& version2);
 
-    QString getPlatform();
 
     QVector<int> m_CurrentVersionQuad;
     QNetworkAccessManager* m_Nam;

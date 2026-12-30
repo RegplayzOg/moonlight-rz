@@ -2,7 +2,7 @@ import QtQuick 2.9
 import QtQuick.Controls 2.5
 
 AbstractButton {
-    property color accent: window.cLavender
+    property color accent: window.cMoon
     property bool lit: hovered || activeFocus
     property int hitMargin: 0
 
@@ -23,7 +23,7 @@ AbstractButton {
         text: pillButton.text
         font.family: window.monoFamily
         font.pixelSize: 11
-        color: pillButton.lit ? "#0b0c10" : pillButton.accent
+        color: pillButton.lit ? "#0b1228" : pillButton.accent
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight

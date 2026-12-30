@@ -210,6 +210,8 @@ private:
     QList<QThread*> m_InactiveList;
 };
 
+bool findComputer(NvComputer* computer);
+
 class ComputerManager : public QObject
 {
     Q_OBJECT

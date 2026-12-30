@@ -116,6 +116,18 @@ public:
         setObjectName("Polling thread for " + computer->name);
     }
 
+    bool findOnce()
+    {
+        quint32 generation;
+        {
+            QReadLocker lock(&m_Computer->lock);
+            generation = m_Computer->routeGeneration;
+        }
+
+        bool changed = false;
+        return pollRoutes(nullptr, generation, changed);
+    }
+
 private:
     QSharedPointer<NvComputer> fetchState(QNetworkAccessManager* nam, NvAddress address)
     {
@@ -318,6 +330,12 @@ signals:
 private:
     NvComputer* m_Computer;
 };
+
+bool findComputer(NvComputer* computer)
+{
+    PcMonitorThread finder(computer);
+    return finder.findOnce();
+}
 
 ComputerManager::ComputerManager(StreamingPreferences* prefs)
     : m_Prefs(prefs),

@@ -19,21 +19,22 @@ ApplicationWindow {
     property bool clearOnBack: false
 
     id: window
+    title: "rzgc"
     width: 1280
     height: 720
 
-    readonly property color cBase: "#07080d"
-    readonly property color cPill: "#e6101116"
-    readonly property color cPillHover: "#1a1c24"
-    readonly property color cStroke: "#22252f"
-    readonly property color cText: "#ecebf3"
-    readonly property color cMuted: "#8b8ea0"
-    readonly property color cLavender: "#e7d6f5"
-    readonly property color cPink: "#f3d3e6"
-    readonly property color cIce: "#d5dcf6"
-    readonly property color cBlue: "#5b8cff"
+    readonly property color cBase: "#0a1024"
+    readonly property color cPill: "#f2121b38"
+    readonly property color cPillHover: "#1e2950"
+    readonly property color cStroke: "#2a3763"
+    readonly property color cText: "#eef2fd"
+    readonly property color cMuted: "#a3b0d6"
+    readonly property color cMoon: "#f4e4bc"
+    readonly property color cHaze: "#c9b8ff"
+    readonly property color cGlow: "#9cc0ff"
+    readonly property color cBlue: "#6ea2ff"
     readonly property color cGood: "#a8e6c1"
-    readonly property color cWarn: "#f3b8c8"
+    readonly property color cWarn: "#ffa487"
     readonly property int pillRadius: 10
     readonly property string monoFamily: {
         var installed = Qt.fontFamilies()
@@ -49,34 +50,15 @@ ApplicationWindow {
     Material.theme: Material.Dark
     Material.background: cBase
     Material.foreground: cText
-    Material.accent: cLavender
-    Material.primary: "#101116"
+    Material.accent: "#3f7fea"
+    Material.primary: "#121b38"
 
     FontLoader {
         id: dotFont
         source: "qrc:/data/ModeSeven.ttf"
     }
 
-    background: Rectangle {
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#121a33" }
-            GradientStop { position: 0.45; color: "#0a0d1a" }
-            GradientStop { position: 1.0; color: "#05060a" }
-        }
-
-        Rectangle {
-            width: Math.max(parent.width, parent.height) * 0.55
-            height: width
-            radius: width / 2
-            x: parent.width * 0.18 - width / 2
-            y: -height * 0.35
-            opacity: 0.10
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: "#e9e4ff" }
-                GradientStop { position: 1.0; color: "#00e9e4ff" }
-            }
-        }
-    }
+    background: NightSky {}
 
     // This function runs prior to creation of the initial StackView item
     function doEarlyInit() {
@@ -154,9 +136,9 @@ ApplicationWindow {
 
         Rectangle {
             radius: 8
-            color: "#1a1c24"
+            color: "#1e2950"
             border.width: 1
-            border.color: "#3a3e4d"
+            border.color: "#4a5a91"
         }
     }
 
@@ -445,7 +427,7 @@ ApplicationWindow {
                 NavigableToolButton {
                     id: settingsButton
                     iconSource: "qrc:/res/settings.svg"
-                    accent: window.cLavender
+                    accent: window.cMoon
 
                     onClicked: navigateTo("qrc:/gui/SettingsView.qml", SettingsView)
 
@@ -470,7 +452,7 @@ ApplicationWindow {
 
     ErrorMessageDialog {
         id: noHwDecoderDialog
-        text: qsTr("No functioning hardware accelerated video decoder was detected by Moonlight. " +
+        text: qsTr("No functioning hardware accelerated video decoder was detected by rzgc. " +
                    "Your streaming performance may be severely degraded in this configuration.")
         helpText: qsTr("Click the Help button for more information on solving this problem.")
         helpUrl: "https://github.com/moonlight-stream/moonlight-docs/wiki/Fixing-Hardware-Decoding-Problems"
@@ -479,7 +461,7 @@ ApplicationWindow {
     NavigableMessageDialog {
         id: wow64Dialog
         standardButtons: Dialog.Ok | Dialog.Cancel
-        text: qsTr("This version of Moonlight isn't optimized for your PC. Please download the '%1' version of Moonlight for the best streaming performance.").arg(SystemProperties.friendlyNativeArchName)
+        text: qsTr("This version of rzgc isn't optimized for your PC. Please download the '%1' version of rzgc for the best streaming performance.").arg(SystemProperties.friendlyNativeArchName)
         onAccepted: {
             Qt.openUrlExternally("https://github.com/moonlight-stream/moonlight-qt/releases");
         }
@@ -488,7 +470,7 @@ ApplicationWindow {
     ErrorMessageDialog {
         id: unmappedGamepadDialog
         property string unmappedGamepads : ""
-        text: qsTr("Moonlight detected gamepads without a mapping:") + "\n" + unmappedGamepads
+        text: qsTr("rzgc detected gamepads without a mapping:") + "\n" + unmappedGamepads
         helpTextSeparator: "\n\n"
         helpText: qsTr("Click the Help button for information on how to map your gamepads.")
         helpUrl: "https://github.com/moonlight-stream/moonlight-docs/wiki/Gamepad-Mapping"

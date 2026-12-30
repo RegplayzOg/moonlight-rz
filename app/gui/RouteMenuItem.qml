@@ -5,7 +5,7 @@ NavigableMenuItem {
     property string detail
     property bool chosen: false
     property bool available: true
-    property color accent: window.cLavender
+    property color accent: window.cMoon
 
     id: routeItem
     enabled: visible && available
@@ -47,6 +47,6 @@ NavigableMenuItem {
 
     background: Rectangle {
         radius: 7
-        color: routeItem.highlighted ? "#262a36" : "transparent"
+        color: routeItem.highlighted ? "#24305c" : "transparent"
     }
 }
