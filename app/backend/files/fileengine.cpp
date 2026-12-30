@@ -872,15 +872,19 @@ void FileEngine::runSegment(FileWire &wire, const BatchPtr &batch, const TaskPtr
     if (ask.token->off() || !batch->running.contains(task)) {
         return;
     }
-    if (problem.isEmpty() || problem == QLatin1String("stopped") || task->finishing) {
+    if (task->finishing) {
         return;
     }
     if (problem == QLatin1String("changed")) {
         task->stale = true;
-        if (task->lanes > 0) {
-            return;
+    }
+    if (task->stale) {
+        if (task->lanes == 0) {
+            startOver(batch, task);
         }
-        startOver(batch, task);
+        return;
+    }
+    if (problem.isEmpty() || problem == QLatin1String("stopped")) {
         return;
     }
     if (FileWords::isNetwork(problem) || problem == QLatin1String("busy")) {
