@@ -312,10 +312,10 @@ Item {
             timeout: 3000
 
             background: Rectangle {
-                radius: window.pillRadius
-                color: "#121b38"
+                radius: 12
+                color: window.cRaised
                 border.width: 1
-                border.color: window.cStroke
+                border.color: window.cTrack
             }
         }
     }
@@ -328,12 +328,11 @@ Item {
 
     Label {
         id: hintText
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 28
+        anchors.top: stageIndicator.bottom
+        anchors.topMargin: 8
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.max(0, parent.width - 40)
-        font.family: window.monoFamily
-        font.pixelSize: 14
+        font.pixelSize: 15
         color: window.cMuted
         horizontalAlignment: Text.AlignHCenter
 
@@ -342,9 +341,10 @@ Item {
 
     PillButton {
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: stageIndicator.bottom
-        anchors.topMargin: 24
+        anchors.top: hintText.bottom
+        anchors.topMargin: 18
         hitMargin: 6
+        solid: true
         visible: streamSegue.retrying && !streamSegue.stopped
         text: qsTr("Stop trying")
         onClicked: streamSegue.stopRetrying()

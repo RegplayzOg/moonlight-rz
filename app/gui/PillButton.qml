@@ -2,7 +2,10 @@ import QtQuick 2.9
 import QtQuick.Controls 2.5
 
 AbstractButton {
-    property color accent: window.cMoon
+    property bool solid: false
+    property bool arrow: false
+    property color accent: solid ? window.cText : window.cMuted
+    property color litAccent: window.cText
     property bool lit: hovered || activeFocus
     property int hitMargin: 0
 
@@ -12,29 +15,42 @@ AbstractButton {
     bottomInset: hitMargin
     leftInset: hitMargin
     rightInset: hitMargin
-    leftPadding: hitMargin + 8
-    rightPadding: hitMargin + 8
+    leftPadding: hitMargin + (solid ? 18 : 8)
+    rightPadding: hitMargin + (solid ? 18 : 8)
     implicitWidth: pillLabel.implicitWidth + leftPadding + rightPadding
-    implicitHeight: 22 + 2 * hitMargin
+    implicitHeight: (solid ? 38 : 26) + 2 * hitMargin
     opacity: enabled ? 1.0 : 0.4
 
     contentItem: Label {
         id: pillLabel
         text: pillButton.text
-        font.family: window.monoFamily
-        font.pixelSize: 11
-        color: pillButton.lit ? "#0b1228" : pillButton.accent
+        font.pixelSize: 13
+        font.weight: pillButton.solid ? Font.DemiBold : Font.Normal
+        color: pillButton.lit ? pillButton.litAccent : pillButton.accent
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
+        rightPadding: pillButton.arrow ? 18 : 0
+
+        Image {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: 1
+            visible: pillButton.arrow
+            source: "qrc:/res/chevron.svg"
+            sourceSize {
+                width: 14
+                height: 14
+            }
+        }
     }
 
     background: Rectangle {
-        radius: 6
-        color: pillButton.pressed ? Qt.darker(pillButton.accent, 1.15)
-             : pillButton.lit ? pillButton.accent : window.cPillHover
-        border.width: 1
-        border.color: pillButton.lit ? pillButton.accent : window.cStroke
+        radius: pillButton.solid ? 12 : 8
+        color: pillButton.pressed || pillButton.hovered ? window.cTrack
+             : pillButton.solid ? window.cRaised : "transparent"
+        border.width: pillButton.activeFocus ? 2 : 0
+        border.color: window.cLight
         Behavior on color { ColorAnimation { duration: 160 } }
     }
 

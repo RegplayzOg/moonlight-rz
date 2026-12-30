@@ -5,12 +5,11 @@ NavigableMenuItem {
     property string detail
     property bool chosen: false
     property bool available: true
-    property color accent: window.cMoon
 
     id: routeItem
     enabled: visible && available
     focusPolicy: enabled ? Qt.TabFocus : Qt.NoFocus
-    implicitHeight: 34
+    implicitHeight: 38
 
     contentItem: Item {
         implicitWidth: routeText.x + routeText.implicitWidth + 24 + routeDetail.implicitWidth
@@ -21,7 +20,7 @@ NavigableMenuItem {
             radius: 4
             anchors.verticalCenter: parent.verticalCenter
             visible: routeItem.chosen
-            color: routeItem.accent
+            color: window.cLight
         }
 
         Label {
@@ -29,8 +28,7 @@ NavigableMenuItem {
             x: 20
             anchors.verticalCenter: parent.verticalCenter
             text: routeItem.text
-            font.family: window.monoFamily
-            font.pixelSize: 13
+            font.pixelSize: 14
             color: routeItem.enabled ? window.cText : window.cMuted
         }
 
@@ -39,14 +37,8 @@ NavigableMenuItem {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: routeItem.detail
-            font.family: window.monoFamily
-            font.pixelSize: 11
-            color: routeItem.enabled ? routeItem.accent : window.cMuted
+            font.pixelSize: 13
+            color: window.cMuted
         }
-    }
-
-    background: Rectangle {
-        radius: 7
-        color: routeItem.highlighted ? "#24305c" : "transparent"
     }
 }

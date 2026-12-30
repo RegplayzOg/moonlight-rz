@@ -23,42 +23,28 @@ ApplicationWindow {
     width: 1280
     height: 720
 
-    readonly property color cBase: "#0a1024"
-    readonly property color cPill: "#f2121b38"
-    readonly property color cPillHover: "#1e2950"
-    readonly property color cStroke: "#2a3763"
-    readonly property color cText: "#eef2fd"
-    readonly property color cMuted: "#a3b0d6"
-    readonly property color cMoon: "#f4e4bc"
-    readonly property color cHaze: "#c9b8ff"
-    readonly property color cGlow: "#9cc0ff"
-    readonly property color cBlue: "#6ea2ff"
-    readonly property color cGood: "#a8e6c1"
+    readonly property color cBase: "#0a0a0a"
+    readonly property color cCard: "#161616"
+    readonly property color cHover: "#1e1e1e"
+    readonly property color cRaised: "#262626"
+    readonly property color cLine: "#202020"
+    readonly property color cTrack: "#3a3a3a"
+    readonly property color cRing: "#4a4a4a"
+    readonly property color cActive: "#6e6e6e"
+    readonly property color cMuted: "#a6a6a6"
+    readonly property color cText: "#f2f2f2"
+    readonly property color cLight: "#ededed"
     readonly property color cWarn: "#ffa487"
-    readonly property int pillRadius: 10
-    readonly property string monoFamily: {
-        var installed = Qt.fontFamilies()
-        var wanted = ["JetBrains Mono", "JetBrainsMono Nerd Font", "Fira Code", "FiraCode Nerd Font", "DejaVu Sans Mono", "Consolas"]
-        for (var i = 0; i < wanted.length; i++) {
-            if (installed.indexOf(wanted[i]) >= 0) {
-                return wanted[i]
-            }
-        }
-        return "monospace"
-    }
 
     Material.theme: Material.Dark
     Material.background: cBase
     Material.foreground: cText
-    Material.accent: "#3f7fea"
-    Material.primary: "#121b38"
+    Material.accent: cLight
+    Material.primary: cCard
 
-    FontLoader {
-        id: dotFont
-        source: "qrc:/data/ModeSeven.ttf"
+    background: Rectangle {
+        color: window.cBase
     }
-
-    background: NightSky {}
 
     // This function runs prior to creation of the initial StackView item
     function doEarlyInit() {
@@ -136,9 +122,9 @@ ApplicationWindow {
 
         Rectangle {
             radius: 8
-            color: "#1e2950"
+            color: window.cRaised
             border.width: 1
-            border.color: "#4a5a91"
+            border.color: window.cTrack
         }
     }
 
@@ -328,124 +314,107 @@ ApplicationWindow {
     header: ToolBar {
         id: toolBar
         height: 64
-        background: Item {}
+        background: Rectangle {
+            color: window.cBase
+        }
 
-        Rectangle {
-            id: leftPill
+        RowLayout {
+            id: leftRow
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: 20
             anchors.verticalCenter: parent.verticalCenter
-            height: 40
-            radius: window.pillRadius
-            color: window.cPill
-            width: leftRow.implicitWidth + 12
+            spacing: 10
 
-            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-
-            RowLayout {
-                id: leftRow
-                anchors.left: parent.left
-                anchors.leftMargin: 6
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-
-                NavigableToolButton {
-                    visible: stackView.depth > 1
-                    iconSource: "qrc:/res/arrow_left.svg"
-                    onClicked: goBack()
-                    Keys.onDownPressed: {
-                        stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                    }
+            NavigableToolButton {
+                id: backButton
+                visible: stackView.depth > 1
+                Layout.leftMargin: -8
+                iconSource: "qrc:/res/arrow_left.svg"
+                onClicked: goBack()
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
                 }
+            }
 
-                Label {
-                    text: stackView.currentItem ? stackView.currentItem.objectName.toUpperCase() : ""
-                    font.family: dotFont.name
-                    font.pixelSize: 17
-                    font.letterSpacing: 1.5
-                    color: window.cText
-                    leftPadding: stackView.depth > 1 ? 0 : 8
-                    rightPadding: 8
-                    Layout.maximumWidth: Math.max(0, Math.min(toolBar.width / 2, toolBar.width - rightRow.implicitWidth - 60 - (stackView.depth > 1 ? 38 : 0)))
-                    elide: Label.ElideRight
+            Image {
+                id: brandMark
+                visible: stackView.currentItem instanceof PcView
+                source: "qrc:/res/mark.svg"
+                sourceSize {
+                    width: 24
+                    height: 24
                 }
+            }
+
+            Label {
+                text: brandMark.visible ? "rzgc" : stackView.currentItem ? stackView.currentItem.objectName : ""
+                font.pixelSize: 19
+                font.weight: Font.DemiBold
+                color: window.cText
+                Layout.maximumWidth: Math.max(0, toolBar.width - rightRow.implicitWidth - 60 - (backButton.visible ? 38 : 0) - (brandMark.visible ? 34 : 0))
+                elide: Label.ElideRight
             }
         }
 
-        Rectangle {
+        RowLayout {
+            id: rightRow
             anchors.right: parent.right
             anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
-            height: 40
-            radius: window.pillRadius
-            color: window.cPill
-            width: rightRow.implicitWidth + 12
+            spacing: 6
 
-            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Label {
+                id: versionLabel
+                visible: stackView.currentItem instanceof SettingsView
+                text: "v" + SystemProperties.versionString
+                font.pixelSize: 13
+                color: window.cMuted
+                rightPadding: 6
+            }
 
-            RowLayout {
-                id: rightRow
-                anchors.right: parent.right
-                anchors.rightMargin: 6
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+            NavigableToolButton {
+                id: addPcButton
+                visible: stackView.currentItem instanceof PcView
+                iconSource: "qrc:/res/plus.svg"
 
-                Label {
-                    id: versionLabel
-                    visible: stackView.currentItem instanceof SettingsView
-                    text: "v" + SystemProperties.versionString
-                    font.family: window.monoFamily
-                    font.pixelSize: 12
-                    color: window.cMuted
-                    leftPadding: 8
+                ToolTip.delay: 800
+                ToolTip.timeout: 3000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Add PC manually") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
+
+                Shortcut {
+                    id: newPcShortcut
+                    sequence: StandardKey.New
+                    onActivated: addPcButton.clicked()
                 }
 
-                NavigableToolButton {
-                    id: addPcButton
-                    visible: stackView.currentItem instanceof PcView
-                    iconSource: "qrc:/res/ic_add_to_queue_white_48px.svg"
-                    accent: window.cBlue
+                onClicked: addPcDialog.open()
 
-                    ToolTip.delay: 800
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Add PC manually") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                }
+            }
 
-                    Shortcut {
-                        id: newPcShortcut
-                        sequence: StandardKey.New
-                        onActivated: addPcButton.clicked()
-                    }
+            NavigableToolButton {
+                id: settingsButton
+                iconSource: "qrc:/res/sliders.svg"
 
-                    onClicked: addPcDialog.open()
+                onClicked: navigateTo("qrc:/gui/SettingsView.qml", SettingsView)
 
-                    Keys.onDownPressed: {
-                        stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                    }
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
                 }
 
-                NavigableToolButton {
-                    id: settingsButton
-                    iconSource: "qrc:/res/settings.svg"
-                    accent: window.cMoon
-
-                    onClicked: navigateTo("qrc:/gui/SettingsView.qml", SettingsView)
-
-                    Keys.onDownPressed: {
-                        stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                    }
-
-                    Shortcut {
-                        id: settingsShortcut
-                        sequence: StandardKey.Preferences
-                        onActivated: settingsButton.clicked()
-                    }
-
-                    ToolTip.delay: 800
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Settings") + (settingsShortcut.nativeText ? (" ("+settingsShortcut.nativeText+")") : "")
+                Shortcut {
+                    id: settingsShortcut
+                    sequence: StandardKey.Preferences
+                    onActivated: settingsButton.clicked()
                 }
+
+                ToolTip.delay: 800
+                ToolTip.timeout: 3000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Settings") + (settingsShortcut.nativeText ? (" ("+settingsShortcut.nativeText+")") : "")
             }
         }
     }

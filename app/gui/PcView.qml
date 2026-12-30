@@ -17,7 +17,7 @@ CenteredGridView {
     activeFocusOnTab: true
     topMargin: 28
     bottomMargin: 10
-    cellWidth: 264; cellHeight: 204;
+    cellWidth: 280; cellHeight: 148;
     cellGap: 16
     objectName: qsTr("Computers")
 
@@ -99,41 +99,39 @@ CenteredGridView {
         }
     }
 
-    function routeAccent(kind)
-    {
-        switch (kind) {
-        case "tailscale":
-            return window.cGlow
-        case "internet":
-            return window.cHaze
-        default:
-            return window.cMoon
-        }
-    }
-
-    Row {
+    Column {
         anchors.centerIn: parent
-        spacing: 14
+        anchors.verticalCenterOffset: -toolBar.height / 2
+        width: Math.max(0, parent.width - 48)
+        spacing: 8
         visible: pcGrid.count === 0
 
-        MoonPhase {
+        StatusMark {
             id: searchSpinner
-            width: 48
-            height: 48
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 40
+            height: 40
             visible: StreamingPreferences.enableMdns
-            searching: visible
+            status: "searching"
         }
 
         Label {
-            width: Math.min(implicitWidth, pcGrid.width - (searchSpinner.visible ? searchSpinner.width : 0) - 45)
-            height: searchSpinner.height
-            elide: Label.ElideRight
-            text: StreamingPreferences.enableMdns ? qsTr("searching for hosts...")
-                                                  : qsTr("no hosts. add one with the + button.")
-            font.family: window.monoFamily
-            font.pixelSize: 15
+            width: parent.width
+            topPadding: searchSpinner.visible ? 14 : 0
+            text: searchSpinner.visible ? qsTr("Looking for PCs on your network") : qsTr("No PCs yet")
+            font.pixelSize: 20
+            font.weight: Font.DemiBold
+            color: window.cText
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+        }
+
+        Label {
+            width: parent.width
+            text: qsTr("You can also add one by its address with the + button.")
+            font.pixelSize: 14
             color: window.cMuted
-            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
     }
@@ -142,7 +140,7 @@ CenteredGridView {
 
     delegate: NavigableItemDelegate {
         id: pcTile
-        width: 248; height: 188;
+        width: 264; height: 132;
         grid: pcGrid
         padding: 0
 
@@ -165,54 +163,28 @@ CenteredGridView {
         Component.onCompleted: opacity = 1
         Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
-        scale: pressed ? 0.97 : (lit ? 1.03 : 1.0)
+        scale: pressed ? 0.98 : 1.0
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
         background: Rectangle {
-            radius: 14
-            color: pcTile.lit ? "#f21a2447" : window.cPill
-            border.width: 1
-            border.color: pcTile.lit ? window.cMoon : window.cStroke
+            radius: 18
+            color: pcTile.lit ? window.cHover : window.cCard
+            border.width: pcTile.highlighted ? 2 : 0
+            border.color: window.cLight
             Behavior on color { ColorAnimation { duration: 180 } }
-            Behavior on border.color { ColorAnimation { duration: 180 } }
-        }
-
-        Rectangle {
-            id: statusChip
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.margins: 12
-            height: 22
-            radius: 6
-            width: statusText.implicitWidth + 16
-            color: model.statusUnknown ? "#1e2950"
-                 : !model.online ? window.cWarn
-                 : !model.paired ? window.cGlow
-                 : window.cMoon
-
-            Label {
-                id: statusText
-                anchors.centerIn: parent
-                font.family: window.monoFamily
-                font.pixelSize: 11
-                color: model.statusUnknown ? window.cMuted : "#0b1228"
-                text: model.statusUnknown ? "..."
-                    : !model.online ? qsTr("offline")
-                    : !model.paired ? qsTr("pair")
-                    : qsTr("online")
-            }
         }
 
         PillButton {
             id: routePill
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.margins: 6
+            anchors.left: parent.left
+            anchors.leftMargin: 4
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 4
             hitMargin: 6
-            width: Math.min(implicitWidth, parent.width - statusChip.width - 20)
+            width: Math.min(implicitWidth, parent.width - 8 - (useAutoButton.visible ? useAutoButton.width : 0))
             focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
-            accent: pcGrid.routeAccent(model.routeChoice === "auto" ? model.activeRouteKind : model.routeChoice)
-            text: pcTile.routeLabel + " ▾"
+            arrow: true
+            text: pcTile.routeLabel
 
             onClicked: routeMenu.open()
 
@@ -226,6 +198,12 @@ CenteredGridView {
                     pcGrid.moveCurrentIndexDown()
                 }
             }
+            Keys.onRightPressed: function(event) {
+                event.accepted = pcTile.pinnedDown
+                if (pcTile.pinnedDown) {
+                    useAutoButton.forceActiveFocus(Qt.TabFocusReason)
+                }
+            }
 
             NavigableMenu {
                 id: routeMenu
@@ -237,10 +215,10 @@ CenteredGridView {
 
                 background: Rectangle {
                     implicitWidth: 270
-                    radius: window.pillRadius
-                    color: "#121b38"
+                    radius: 12
+                    color: window.cRaised
                     border.width: 1
-                    border.color: window.cStroke
+                    border.color: window.cTrack
                 }
 
                 RouteMenuItem {
@@ -254,7 +232,6 @@ CenteredGridView {
                     chosen: model.routeChoice === "home"
                     available: model.knownRouteKinds.indexOf("home") >= 0
                     detail: !available ? qsTr("no address") : model.activeRouteKind === "home" ? qsTr("in use") : ""
-                    accent: pcGrid.routeAccent("home")
                     onTriggered: computerModel.setRouteChoice(index, "home")
                 }
                 RouteMenuItem {
@@ -262,7 +239,6 @@ CenteredGridView {
                     chosen: model.routeChoice === "tailscale"
                     available: model.knownRouteKinds.indexOf("tailscale") >= 0
                     detail: !available ? qsTr("no address") : model.activeRouteKind === "tailscale" ? qsTr("in use") : ""
-                    accent: pcGrid.routeAccent("tailscale")
                     onTriggered: computerModel.setRouteChoice(index, "tailscale")
                 }
                 RouteMenuItem {
@@ -270,7 +246,6 @@ CenteredGridView {
                     chosen: model.routeChoice === "internet"
                     available: model.knownRouteKinds.indexOf("internet") >= 0
                     detail: !available ? qsTr("no address") : model.activeRouteKind === "internet" ? qsTr("in use") : ""
-                    accent: pcGrid.routeAccent("internet")
                     onTriggered: computerModel.setRouteChoice(index, "internet")
                 }
                 RouteMenuItem {
@@ -280,92 +255,70 @@ CenteredGridView {
             }
         }
 
-        MoonPhase {
-            id: pcMoon
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
-            anchors.topMargin: 46
-            width: 78
-            height: 78
-            searching: model.statusUnknown
-            phase: !model.online ? 0 : !model.paired ? 0.5 : 1
-        }
-
-        Rectangle {
-            anchors.right: pcMoon.right
-            anchors.bottom: pcMoon.bottom
-            anchors.rightMargin: -6
-            anchors.bottomMargin: -4
-            width: 32
-            height: 32
-            radius: 16
-            color: window.cBase
-            border.width: 1
-            border.color: window.cStroke
-            visible: !model.statusUnknown && model.online && !model.paired
-
-            Image {
-                anchors.centerIn: parent
-                source: "qrc:/res/baseline-lock-24px.svg"
-                sourceSize {
-                    width: 18
-                    height: 18
-                }
-            }
-        }
-
-        RowLayout {
-            anchors.left: parent.left
+        PillButton {
+            id: useAutoButton
             anchors.right: parent.right
-            anchors.leftMargin: 12
-            anchors.rightMargin: 6
-            anchors.bottom: pcNameText.top
-            anchors.bottomMargin: -2
-            spacing: 0
+            anchors.rightMargin: 4
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 4
+            hitMargin: 6
             visible: pcTile.pinnedDown
+            accent: window.cText
+            focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
+            text: qsTr("Use Auto")
+            onClicked: computerModel.setRouteChoice(index, "auto")
 
-            Label {
-                Layout.fillWidth: true
-                text: model.knownRouteKinds.indexOf(model.routeChoice) >= 0
-                      ? qsTr("No answer on %1").arg(pcGrid.routeName(model.routeChoice))
-                      : qsTr("No %1 address").arg(pcGrid.routeName(model.routeChoice))
-                font.family: window.monoFamily
-                font.pixelSize: 11
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: 9
-                color: window.cWarn
-                elide: Text.ElideRight
-            }
-
-            PillButton {
-                id: useAutoButton
-                hitMargin: 6
-                focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
-                text: qsTr("Use Auto")
-                onClicked: computerModel.setRouteChoice(index, "auto")
-
-                Keys.onUpPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
-                Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
-                Keys.onDownPressed: pcGrid.moveCurrentIndexDown()
-            }
+            Keys.onUpPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onLeftPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onDownPressed: pcGrid.moveCurrentIndexDown()
         }
 
         Label {
             id: pcNameText
-            text: model.name.toUpperCase()
+            text: model.name
 
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
-            anchors.bottomMargin: 16
-            font.family: dotFont.name
-            font.pixelSize: 19
-            font.letterSpacing: 1.5
+            anchors.top: parent.top
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            anchors.topMargin: 16
+            font.pixelSize: 20
+            font.weight: Font.DemiBold
             color: window.cText
-            horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
+        }
+
+        StatusMark {
+            id: statusMark
+            anchors.left: pcNameText.left
+            anchors.verticalCenter: statusText.verticalCenter
+            width: 10
+            height: 10
+            status: model.statusUnknown ? "searching"
+                  : !model.online ? "off"
+                  : !model.paired ? "found"
+                  : "ready"
+        }
+
+        Label {
+            id: statusText
+            anchors.left: statusMark.right
+            anchors.leftMargin: 9
+            anchors.right: pcNameText.right
+            anchors.top: pcNameText.bottom
+            anchors.topMargin: 5
+            font.pixelSize: 14
+            color: pcTile.pinnedDown ? window.cWarn : window.cMuted
+            elide: Text.ElideRight
+            text: model.statusUnknown ? qsTr("Checking if it is on")
+                : pcTile.pinnedDown ? (model.knownRouteKinds.indexOf(model.routeChoice) >= 0
+                                       ? qsTr("No answer on %1").arg(pcGrid.routeName(model.routeChoice))
+                                       : qsTr("No %1 address").arg(pcGrid.routeName(model.routeChoice)))
+                : !model.online ? qsTr("Off or out of reach")
+                : !model.paired ? qsTr("Not paired yet")
+                : qsTr("Ready")
         }
 
         // Display a tooltip with the full name if it's truncated
@@ -383,8 +336,14 @@ CenteredGridView {
                 MenuItem {
                     text: pcTile.pinnedDown ? qsTr("Offline on %1").arg(pcGrid.routeName(model.routeChoice))
                                             : qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
-                    font.bold: true
+                    id: statusItem
                     enabled: false
+                    contentItem: Label {
+                        text: statusItem.text
+                        font.pixelSize: 13
+                        color: window.cMuted
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
                 NavigableMenuItem {
                     text: qsTr("Route: %1").arg(pcTile.routeLabel)
@@ -762,17 +721,15 @@ CenteredGridView {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 0
                         text: addressDialog.formatAddress(modelData)
-                        font.family: window.monoFamily
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         elide: Text.ElideMiddle
                     }
 
                     Label {
                         text: modelData.active ? qsTr("%1, in use").arg(pcGrid.routeName(modelData.kind))
                                                : pcGrid.routeName(modelData.kind)
-                        font.family: window.monoFamily
-                        font.pixelSize: 11
-                        color: pcGrid.routeAccent(modelData.kind)
+                        font.pixelSize: 13
+                        color: window.cMuted
                     }
 
                     PillButton {
@@ -780,6 +737,7 @@ CenteredGridView {
 
                         text: qsTr("Remove")
                         accent: window.cWarn
+                        litAccent: window.cWarn
                         visible: addressDialog.addresses.length > 1
                         onClicked: addressDialog.remove(modelData)
                     }
@@ -807,9 +765,7 @@ CenteredGridView {
                 }
 
                 PillButton {
-                    implicitHeight: 32
-                    leftPadding: 14
-                    rightPadding: 14
+                    solid: true
                     text: qsTr("Add")
                     enabled: addressText.text.trim() !== "" && addressDialog.pending === ""
                     onClicked: addressDialog.submit()
@@ -832,6 +788,7 @@ CenteredGridView {
 
                 PillButton {
                     visible: addressDialog.unanswered !== ""
+                    solid: true
                     text: qsTr("Save anyway")
                     onClicked: addressDialog.save(addressDialog.unanswered)
                 }
@@ -840,6 +797,7 @@ CenteredGridView {
 
         footer: DialogButtonBox {
             standardButtons: Dialog.Close
+            background: Item {}
 
             delegate: Button {
                 flat: true

@@ -169,14 +169,14 @@ CenteredGridView {
         opacity: appGrid.autoHiding ? 0 : (model.hidden ? 0.4 : 1.0)
         Behavior on opacity { NumberAnimation { duration: 220 } }
 
-        scale: pressed ? 0.97 : ((hovered || highlighted) ? 1.03 : 1.0)
+        scale: pressed ? 0.98 : 1.0
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
         background: Rectangle {
-            radius: 14
-            color: (parent.hovered || parent.highlighted) ? "#f21a2447" : "transparent"
-            border.width: (parent.hovered || parent.highlighted) ? 1 : 0
-            border.color: window.cMoon
+            radius: 18
+            color: (parent.hovered || parent.highlighted) ? window.cHover : "transparent"
+            border.width: parent.highlighted ? 2 : 0
+            border.color: window.cLight
         }
 
         Image {
@@ -244,7 +244,7 @@ CenteredGridView {
                     ToolTip.timeout: 3000
                     ToolTip.visible: hovered
 
-                    Material.background: "#D01e2950"
+                    Material.background: "#e0262626"
                 }
 
                 RoundButton {
@@ -270,7 +270,7 @@ CenteredGridView {
                     ToolTip.timeout: 3000
                     ToolTip.visible: hovered
 
-                    Material.background: "#D01e2950"
+                    Material.background: "#e0262626"
                 }
             }
         }
@@ -448,7 +448,6 @@ CenteredGridView {
         width: Math.min(560, parent.width - 40)
         visible: appGrid.count === 0 && !appGrid.autoHiding
         text: qsTr("This computer doesn't seem to have any applications or some applications are hidden")
-        font.family: window.monoFamily
         font.pixelSize: 15
         color: window.cMuted
         horizontalAlignment: Text.AlignHCenter

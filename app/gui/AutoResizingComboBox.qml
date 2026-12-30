@@ -2,15 +2,22 @@ import QtQuick 2.9
 import QtQuick.Controls 2.2
 
 import SdlGamepadKeyNavigation 1.0
-import SystemProperties 1.0
 
-// https://stackoverflow.com/questions/45029968/how-do-i-set-the-combobox-width-to-fit-the-largest-item
 ComboBox {
-    property int textWidth
-    property int desiredWidth : leftPadding + textWidth + indicator.width + rightPadding
-    property int maximumWidth : parent.width
+    id: comboBox
 
-    implicitWidth: desiredWidth < maximumWidth ? desiredWidth : maximumWidth
+    property int textWidth
+    property int desiredWidth: Math.max(180, leftPadding + textWidth + 4 + rightPadding)
+    property int maximumWidth: Math.max(180, Math.min(360, window.width - 32))
+
+    implicitWidth: Math.min(desiredWidth, maximumWidth)
+    implicitHeight: 38
+    leftPadding: 14
+    rightPadding: 40
+    topPadding: 0
+    bottomPadding: 0
+    font.pixelSize: 14
+    opacity: enabled ? 1.0 : 0.5
 
     TextMetrics {
         id: popupMetrics
@@ -32,19 +39,70 @@ ComboBox {
         }
     }
 
-    // We call this every time the options change (and init)
-    // so we can adjust the combo box width here too
     onActivated: recalculateWidth()
 
-    popup.onAboutToShow: {
-        // Switch to normal navigation for combo boxes
-        SdlGamepadKeyNavigation.setUiNavMode(false)
+    contentItem: Label {
+        text: comboBox.displayText
+        font: comboBox.font
+        color: window.cText
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
 
-        // Override the popup color to improve contrast with the overridden
-        // Material 2 background color set in main.qml.
-        if (SystemProperties.usesMaterial3Theme) {
-            popup.background.color = "#1e2950"
+    indicator: Image {
+        x: comboBox.width - width - 14
+        y: (comboBox.height - height) / 2 + 1
+        source: "qrc:/res/chevron.svg"
+        sourceSize {
+            width: 14
+            height: 14
         }
+    }
+
+    background: Rectangle {
+        radius: 8
+        color: comboBox.enabled && (comboBox.hovered || comboBox.pressed) ? window.cTrack : window.cRaised
+        border.width: comboBox.visualFocus && !comboBox.popup.visible ? 2 : 0
+        border.color: window.cLight
+    }
+
+    delegate: ItemDelegate {
+        width: comboBox.width - 12
+        height: 38
+        leftPadding: 10
+        rightPadding: 10
+        topPadding: 0
+        bottomPadding: 0
+        highlighted: comboBox.highlightedIndex === index
+        hoverEnabled: comboBox.hoverEnabled
+        text: model[comboBox.textRole]
+
+        contentItem: Label {
+            text: parent.text
+            font.pixelSize: 14
+            font.weight: comboBox.currentIndex === index ? Font.DemiBold : Font.Normal
+            color: window.cText
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+
+        background: Rectangle {
+            radius: 6
+            color: parent.highlighted ? window.cTrack : "transparent"
+        }
+    }
+
+    popup.leftPadding: 6
+    popup.rightPadding: 6
+    popup.background: Rectangle {
+        radius: 10
+        color: window.cRaised
+        border.width: 1
+        border.color: window.cTrack
+    }
+
+    popup.onAboutToShow: {
+        SdlGamepadKeyNavigation.setUiNavMode(false)
     }
 
     popup.onAboutToHide: {

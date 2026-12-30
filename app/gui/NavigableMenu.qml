@@ -6,13 +6,15 @@ Menu {
 
     topPadding: 6
     bottomPadding: 6
+    leftPadding: 6
+    rightPadding: 6
 
     background: Rectangle {
         implicitWidth: 220
-        radius: window.pillRadius
-        color: "#121b38"
+        radius: 12
+        color: window.cRaised
         border.width: 1
-        border.color: window.cStroke
+        border.color: window.cTrack
     }
 
     onOpened: {

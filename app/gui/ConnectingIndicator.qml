@@ -8,23 +8,21 @@ Column {
     anchors.centerIn: parent
     anchors.verticalCenterOffset: toolBar.visible ? -toolBar.height / 2 : 0
     width: Math.max(0, parent.width - 40)
-    spacing: 14
+    spacing: 22
 
-    MoonPhase {
+    StatusMark {
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 64
-        height: 64
+        width: 44
+        height: 44
         opacity: parent.spinning ? 1 : 0
-        searching: parent.visible && parent.spinning
+        status: parent.visible && parent.spinning ? "searching" : "off"
     }
 
     Label {
         id: indicatorLabel
         width: parent.width
-        font.family: dotFont.name
-        font.pixelSize: 20
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 1.5
+        font.pixelSize: 22
+        font.weight: Font.DemiBold
         color: window.cText
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap

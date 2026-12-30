@@ -4,25 +4,26 @@ import QtQuick.Layouts 1.3
 
 ToolButton {
     property string iconSource
-    property color accent: "#f4e4bc"
 
     id: btn
     activeFocusOnTab: true
 
     icon.source: iconSource
-    icon.width: 18
-    icon.height: 18
-    icon.color: (hovered || activeFocus) ? "#0b1228" : "#eef2fd"
+    icon.width: 22
+    icon.height: 22
+    icon.color: window.cText
 
-    implicitWidth: 32
-    implicitHeight: 28
-    Layout.preferredWidth: 32
-    Layout.preferredHeight: 28
+    implicitWidth: 38
+    implicitHeight: 38
+    Layout.preferredWidth: 38
+    Layout.preferredHeight: 38
 
     background: Rectangle {
-        radius: 7
-        color: btn.pressed ? Qt.darker(btn.accent, 1.15)
-             : (btn.hovered || btn.activeFocus) ? btn.accent : "#1e2950"
+        radius: 12
+        color: btn.pressed ? window.cTrack
+             : (btn.hovered || btn.activeFocus) ? window.cRaised : "transparent"
+        border.width: btn.activeFocus ? 2 : 0
+        border.color: window.cLight
         Behavior on color { ColorAnimation { duration: 160 } }
     }
 

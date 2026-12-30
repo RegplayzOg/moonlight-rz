@@ -12,7 +12,7 @@ The Android version is [rzgc-m](https://github.com/RegplayzOg/rzgc-m).
 - **It reconnects by itself.** When the network drops, rzgc waits for the PC to answer on any address it knows and brings the stream back.
 - **Home and Tailscale without pairing twice.** rzgc keeps every address of a PC and uses the best one. You can also pick one yourself.
 - **Shared clipboard.** Text you copy on one computer can be pasted on the other. This needs Apollo on the PC, with Clipboard Read and Clipboard Set allowed for this device.
-- **A night look.** Each PC has a moon: full when it is ready, half when it needs pairing and dark when it is off.
+- **A simple black and gray look.** Each PC has a small mark: filled when it is ready, a light ring when it is not paired yet and a dark ring when it is off.
 
 ![Reconnecting after the network dropped](docs/screens/reconnecting.png)
 

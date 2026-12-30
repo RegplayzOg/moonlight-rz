@@ -60,6 +60,7 @@ NavigableDialog {
     footer: DialogButtonBox {
         id: dialogButtonBox
         standardButtons: dialog.standardButtons
+        background: Item {}
 
         delegate: Button {
             flat: true

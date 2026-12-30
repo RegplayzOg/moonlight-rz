@@ -6,10 +6,20 @@ Dialog {
     modal: true
     anchors.centerIn: Overlay.overlay
 
-    Material.background: "#121b38"
+    Material.background: window.cCard
+
+    background: Rectangle {
+        radius: 20
+        color: window.cCard
+    }
+
+    footer: DialogButtonBox {
+        visible: count > 0
+        background: Item {}
+    }
 
     Overlay.modal: Rectangle {
-        color: "#b8060a18"
+        color: "#b8000000"
         Behavior on opacity { NumberAnimation { duration: 150 } }
     }
 
