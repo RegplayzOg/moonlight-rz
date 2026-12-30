@@ -1,8 +1,8 @@
-![rzgc: your PC, on any other computer](docs/pictures/hero.webp)
+![rzgc: your PC, on any other computer](docs/pictures/hero.png)
 
 # rzgc
 
-Your PC's desktop on another computer, over your home network or Tailscale. rzgc is a fork of [Moonlight](https://github.com/moonlight-stream/moonlight-qt) made for using a PC remotely, and it works with [Apollo](https://github.com/ClassicOldSong/Apollo) and [Sunshine](https://github.com/LizardByte/Sunshine).
+Your PC's desktop on another computer, over your home network or Tailscale. rzgc is a fork of [Moonlight](https://github.com/moonlight-stream/moonlight-qt) made for using a PC remotely, and it works with [Apollo](https://github.com/ClassicOldSong/Apollo), [Sunshine](https://github.com/LizardByte/Sunshine) and [rzgs](https://github.com/RegplayzOg/rzgs).
 
 **[Windows](https://github.com/RegplayzOg/rzgc/releases/latest/download/rzgc-windows-x64.zip)** · **[Arch Linux](#install)** · **[Other Linux](https://github.com/RegplayzOg/rzgc/releases/latest/download/rzgc-linux-x86_64.AppImage)** · **[Android](https://github.com/RegplayzOg/rzgc-m)**
 
@@ -10,12 +10,12 @@ Your PC's desktop on another computer, over your home network or Tailscale. rzgc
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/pictures/stream.webp" alt="A PC game on a laptop"><br><b>One click to your desktop</b><br>Clicking a PC opens its desktop. There is no list of apps in between.</td>
-<td width="50%" valign="top"><img src="docs/pictures/route.webp" alt="The menu with Auto, Home, Tailscale and Internet"><br><b>Home and Tailscale without pairing twice</b><br>rzgc keeps every address of a PC and uses the best one. You can also pick one yourself.</td>
+<td width="50%" valign="top"><img src="docs/pictures/stream.png" alt="A PC game on a laptop"><br><b>One click to your desktop</b><br>Clicking a PC opens its desktop. There is no list of apps in between.</td>
+<td width="50%" valign="top"><img src="docs/pictures/route.png" alt="The menu with Auto, Home, Tailscale and Internet"><br><b>Home and Tailscale without pairing twice</b><br>rzgc keeps every address of a PC and uses the best one. You can also pick one yourself.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/pictures/reconnecting.webp" alt="The reconnecting screen"><br><b>It reconnects by itself</b><br>When the network drops, rzgc waits for the PC to answer on any address it knows and brings the stream back.</td>
-<td width="50%" valign="top"><img src="docs/pictures/settings.webp" alt="The settings page"><br><b>Settings in plain words</b><br>The settings say what they do, so you know what to pick.</td>
+<td width="50%" valign="top"><img src="docs/pictures/reconnecting.png" alt="The reconnecting screen"><br><b>It reconnects by itself</b><br>When the network drops, rzgc waits for the PC to answer on any address it knows and brings the stream back.</td>
+<td width="50%" valign="top"><img src="docs/pictures/settings.png" alt="The settings page"><br><b>Settings in plain words</b><br>The settings say what they do, so you know what to pick.</td>
 </tr>
 </table>
 
@@ -23,7 +23,7 @@ Your PC's desktop on another computer, over your home network or Tailscale. rzgc
 
 **A simple black and gray look.** Each PC has a small mark: filled when it is ready, a light ring when it is not paired yet and a dark ring when it is off.
 
-![The list of computers](docs/pictures/home.webp)
+![The list of computers](docs/pictures/home.png)
 
 <sub>The game in the pictures is [Carbon Agency](https://github.com/RegplayzOg/carbon-agency), a PS1-style horror game I made. The pictures are put together from the app's own screens, with sample names.</sub>
 
