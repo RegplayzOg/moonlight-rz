@@ -17,6 +17,10 @@
 #include "video/slvid.h"
 #endif
 
+#ifdef HAVE_FILES
+#include "backend/files/files.h"
+#endif
+
 #ifdef Q_OS_WIN32
 // Scaling the icon down on Win32 looks dreadful, so render at lower res
 #define ICON_SIZE 32
@@ -1979,6 +1983,15 @@ void Session::start()
     if (!m_Interrupted) {
         SDL_FlushEvent(SDL_QUIT);
     }
+
+#ifdef HAVE_FILES
+    if (Files::started()) {
+        Files::get()->setStreaming(true);
+        connect(this, &Session::readyForDeletion, Files::get(), []() {
+            Files::get()->setStreaming(false);
+        });
+    }
+#endif
 
     // Initialize the gamepad code with our preferences
     // NB: m_InputHandler must be initialize before starting the connection.

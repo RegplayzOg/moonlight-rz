@@ -29,6 +29,8 @@ outdated() {
     exit 1
 }
 
+player_missing() { say "warning: could not install the video player parts, so videos open in your default program"; }
+
 driver_missing() { say "warning: could not install the Intel video driver ($1), so video may decode in software"; }
 
 ensure_packages() {
@@ -74,8 +76,9 @@ fetch_prebuilt() {
 
 if command -v pacman >/dev/null 2>&1; then
     say "checking packages (pacman)"
-    ensure_packages curl qt6-base qt6-declarative qt6-svg qt6-wayland sdl2 sdl2_ttf ffmpeg openssl opus \
-        libva libvdpau libpulse alsa-lib libdrm libxkbcommon expat wl-clipboard
+    ensure_packages curl qt6-base qt6-declarative qt6-svg qt6-wayland qt6-multimedia qt6-multimedia-ffmpeg \
+        qt6-imageformats sdl2 sdl2_ttf ffmpeg openssl opus libva libvdpau libpulse alsa-lib libdrm \
+        libxkbcommon expat wl-clipboard
     if [ -n "$INTEL_GPU" ] && [ -n "$(pacman_missing intel-media-driver libva-utils)" ]; then
         say "installing Intel video driver"
         $SUDO pacman -S --needed --noconfirm intel-media-driver libva-utils || driver_missing intel-media-driver
@@ -89,6 +92,8 @@ elif command -v apt-get >/dev/null 2>&1; then
         qt6-base-dev-tools qt6-declarative-dev libqt6svg6-dev qt6-wayland qml6-module-qtquick-controls \
         qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript \
         qml6-module-qtquick-window qml6-module-qtquick wl-clipboard
+    $SUDO apt-get install -y qt6-multimedia-dev qml6-module-qtmultimedia qml6-module-qtquick-dialogs \
+        qt6-image-formats-plugins gstreamer1.0-plugins-good gstreamer1.0-libav || player_missing
     if [ -n "$INTEL_GPU" ]; then
         say "installing Intel video driver"
         $SUDO apt-get install -y intel-media-va-driver vainfo || driver_missing intel-media-va-driver
@@ -98,13 +103,14 @@ elif command -v dnf >/dev/null 2>&1; then
     $SUDO dnf install -y gcc-c++ make git pkgconf openssl-devel SDL2-devel SDL2_ttf-devel ffmpeg-free-devel \
         libva-devel libvdpau-devel opus-devel pulseaudio-libs-devel alsa-lib-devel libdrm-devel expat-devel \
         vulkan-headers qt6-qtbase-devel qt6-qtsvg-devel qt6-qtdeclarative-devel qt6-qtwayland wl-clipboard
+    $SUDO dnf install -y qt6-qtmultimedia-devel qt6-qtimageformats || player_missing
     if [ -n "$INTEL_GPU" ]; then
         say "installing Intel video driver"
         $SUDO dnf install -y libva-utils || say "warning: could not install libva-utils"
         $SUDO dnf install -y intel-media-driver || driver_missing "intel-media-driver, from RPM Fusion"
     fi
 else
-    say "unknown distro: install Qt6 (base, declarative, svg, wayland), SDL2, SDL2_ttf, ffmpeg, openssl, opus, libva, libvdpau dev packages and wl-clipboard yourself, then re-run"
+    say "unknown distro: install Qt6 (base, declarative, svg, wayland, multimedia, imageformats), SDL2, SDL2_ttf, ffmpeg, openssl, opus, libva, libvdpau dev packages and wl-clipboard yourself, then re-run"
 fi
 
 if [ -n "$INTEL_GPU" ] && command -v vainfo >/dev/null 2>&1; then

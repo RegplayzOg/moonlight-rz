@@ -61,6 +61,7 @@ popd
 
 export QML_SOURCES_PATHS=$SOURCE_ROOT/app/gui
 export QMAKE=qmake6
+export EXTRA_PLATFORM_PLUGINS=libqoffscreen.so
 
 # Stage the build-environment libva in opt/libva-fallback (outside usr/, so linuxdeploy
 # does not scan it, and outside every loader search path), together with a small probe
@@ -120,6 +121,9 @@ exec "$APPDIR/usr/bin/moonlight" "$@"
 APPRUN_EOF
 chmod +x $APP_RUN
 
+SYSTEM_LIBSSL=$(ldconfig -p 2>/dev/null | awk '/libssl\.so\.3/{print $NF; exit}')
+[ -n "$SYSTEM_LIBSSL" ] || fail "Unable to find libssl.so.3!"
+
 echo Creating AppImage
 pushd $INSTALLER_FOLDER
 # Don't bundle libva: the bundled build-environment version (jammy: VA-API 1.20/1.22)
@@ -130,6 +134,7 @@ pushd $INSTALLER_FOLDER
 # bundled last-resort copy for hosts without libva).
 VERSION=$VERSION $LINUXDEPLOY --appdir $DEPLOY_FOLDER \
   --library=/usr/local/lib/libSDL3.so.0 \
+  --library=$SYSTEM_LIBSSL \
   --plugin qt \
   --custom-apprun $APP_RUN \
   --exclude-library=libva.so* \

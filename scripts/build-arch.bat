@@ -164,9 +164,19 @@ set CFLAGS=/GL
 set CXXFLAGS=/GL
 set LDFLAGS=/LTCG
 
+set PLAYER_ARGS=
+set FFMPEG_ARGS=
+for %%f in (%SOURCE_ROOT%\libs\windows\lib\%ARCH%\avcodec-*.dll) do (
+    if exist "%QT_PATH%\%%~nxf" (
+        echo This Qt brings its own %%~nxf. Building without the video player.
+        set PLAYER_ARGS="CONFIG+=disable-player"
+        set FFMPEG_ARGS=--no-ffmpeg
+    )
+)
+
 echo Configuring the project
 pushd %BUILD_FOLDER%
-%QMAKE_CMD% %SOURCE_ROOT%\moonlight-qt.pro
+%QMAKE_CMD% %SOURCE_ROOT%\moonlight-qt.pro %PLAYER_ARGS%
 if !ERRORLEVEL! NEQ 0 goto Error
 popd
 
@@ -250,7 +260,7 @@ if not x%QT_PATH:\5.=%==x%QT_PATH% (
     set WINDEPLOYQT_ARGS=--no-qmltooling --no-virtualkeyboard
 ) else (
     rem Qt 6.8+
-    set WINDEPLOYQT_ARGS=--no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types qmltooling,generic --no-ffmpeg --force-openssl
+    set WINDEPLOYQT_ARGS=--no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types qmltooling,generic --force-openssl %FFMPEG_ARGS%
     set WINDEPLOYQT_ARGS=!WINDEPLOYQT_ARGS! --no-quickcontrols2fusion --no-quickcontrols2imagine --no-quickcontrols2universal
     set WINDEPLOYQT_ARGS=!WINDEPLOYQT_ARGS! --no-quickcontrols2fusionstyleimpl --no-quickcontrols2imaginestyleimpl --no-quickcontrols2universalstyleimpl --no-quickcontrols2windowsstyleimpl --no-quickcontrols2fluentwinui3styleimpl
 )

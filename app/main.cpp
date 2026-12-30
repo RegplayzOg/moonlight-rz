@@ -69,6 +69,11 @@
 #include "settings/streamingpreferences.h"
 #include "gui/sdlgamepadkeynavigation.h"
 
+#ifdef HAVE_FILES
+#include "backend/files/filebridge.h"
+#include "backend/files/files.h"
+#endif
+
 #if defined(Q_OS_WIN32)
 #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
 
@@ -849,6 +854,14 @@ int main(int argc, char *argv[])
     }
 #endif
 
+#ifdef HAVE_FILES
+    if (app.arguments().value(1) == "--check-player") {
+        QQuickStyle::setStyle("Material");
+        Files::registerTypes();
+        return Files::check(app.arguments().value(2));
+    }
+#endif
+
     GlobalCommandLineParser parser;
     GlobalCommandLineParser::ParseResult commandLineParserResult = parser.parse(app.arguments());
     switch (commandLineParserResult) {
@@ -979,7 +992,11 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonType<ComputerManager>("ComputerManager", 1, 0,
                                               "ComputerManager",
                                               [](QQmlEngine* qmlEngine, QJSEngine*) -> QObject* {
-                                                  return new ComputerManager(StreamingPreferences::get(qmlEngine));
+                                                  auto manager = new ComputerManager(StreamingPreferences::get(qmlEngine));
+#ifdef HAVE_FILES
+                                                  FileBridge::watch(manager);
+#endif
+                                                  return manager;
                                               });
     qmlRegisterSingletonType<AutoUpdateChecker>("AutoUpdateChecker", 1, 0,
                                                 "AutoUpdateChecker",
@@ -1001,6 +1018,10 @@ int main(int argc, char *argv[])
                                                    [](QQmlEngine* qmlEngine, QJSEngine*) -> QObject* {
                                                        return StreamingPreferences::get(qmlEngine);
                                                    });
+
+#ifdef HAVE_FILES
+    Files::registerTypes();
+#endif
 
     // Create the identity manager on the main thread
     IdentityManager::get();
@@ -1074,6 +1095,12 @@ int main(int argc, char *argv[])
     if (hasGUI) {
         engine.rootContext()->setContextProperty("initialView", initialView);
         engine.rootContext()->setContextProperty("isGuiLaunch", commandLineParserResult == GlobalCommandLineParser::NormalStartRequested);
+#ifdef HAVE_FILES
+        engine.rootContext()->setContextProperty("filesAvailable", true);
+        Files::addPictures(&engine);
+#else
+        engine.rootContext()->setContextProperty("filesAvailable", false);
+#endif
 
         // Load the main.qml file
         engine.load(QUrl(QStringLiteral("qrc:/gui/main.qml")));
@@ -1082,6 +1109,12 @@ int main(int argc, char *argv[])
     }
 
     int err = app.exec();
+
+#ifdef HAVE_FILES
+    if (Files::started()) {
+        Files::get()->halt();
+    }
+#endif
 
     // Give worker tasks time to properly exit. Fixes PendingQuitTask
     // sometimes freezing and blocking process exit.

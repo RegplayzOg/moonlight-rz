@@ -3,6 +3,10 @@
 #include "nvhttp.h"
 #include "nvpairingmanager.h"
 
+#ifdef HAVE_FILES
+#include "files/filelinks.h"
+#endif
+
 #include <Limelight.h>
 #include <QtEndian>
 
@@ -753,6 +757,10 @@ private:
 
 void ComputerManager::deleteHost(NvComputer* computer)
 {
+#ifdef HAVE_FILES
+    FileLinks::get()->remove(computer->uuid);
+#endif
+
     // Punt to a worker thread to avoid stalling the
     // UI while waiting for the polling thread to die
     QThreadPool::globalInstance()->start(new DeferredHostDeletionTask(this, computer));

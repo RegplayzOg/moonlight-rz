@@ -147,11 +147,22 @@ CenteredGridView {
         property alias pcContextMenu : pcContextMenuLoader.item
         property bool lit: hovered || highlighted
         property bool pinnedDown: !model.online && !model.statusUnknown && model.routeChoice !== "auto"
+        property bool hasFiles: filesAvailable && model.online && model.paired
         property string routeLabel: model.routeChoice === "auto" && model.activeRouteKind !== ""
                                     ? pcGrid.routeName("auto") + " · " + pcGrid.routeName(model.activeRouteKind)
                                     : pcGrid.routeName(model.routeChoice)
 
         innerItem: routePill
+
+        function openFiles() {
+            stackView.push("qrc:/gui/files/FilesView.qml", {"uuid": model.uuid})
+        }
+
+        onHasFilesChanged: {
+            if (!hasFiles && filesButton.focus) {
+                pcTile.focus = true
+            }
+        }
 
         onPinnedDownChanged: {
             if (!pinnedDown && useAutoButton.focus) {
@@ -181,7 +192,7 @@ CenteredGridView {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 4
             hitMargin: 6
-            width: Math.min(implicitWidth, parent.width - 8 - (useAutoButton.visible ? useAutoButton.width : 0))
+            width: Math.min(implicitWidth, parent.width - 8 - (useAutoButton.visible ? useAutoButton.width : filesButton.visible ? filesButton.width : 0))
             focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
             arrow: true
             text: pcTile.routeLabel
@@ -199,9 +210,12 @@ CenteredGridView {
                 }
             }
             Keys.onRightPressed: function(event) {
-                event.accepted = pcTile.pinnedDown
+                event.accepted = pcTile.pinnedDown || pcTile.hasFiles
                 if (pcTile.pinnedDown) {
                     useAutoButton.forceActiveFocus(Qt.TabFocusReason)
+                }
+                else if (pcTile.hasFiles) {
+                    filesButton.forceActiveFocus(Qt.TabFocusReason)
                 }
             }
 
@@ -269,6 +283,30 @@ CenteredGridView {
             onClicked: computerModel.setRouteChoice(index, "auto")
 
             Keys.onUpPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onLeftPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onDownPressed: pcGrid.moveCurrentIndexDown()
+        }
+
+        PillButton {
+            id: filesButton
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 4
+            hitMargin: 6
+            visible: pcTile.hasFiles
+            accent: window.cText
+            focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
+            text: qsTr("Files")
+            onClicked: pcTile.openFiles()
+
+            ToolTip.delay: 800
+            ToolTip.timeout: 3000
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("See the files on %1").arg(model.name)
+
+            Keys.onUpPressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
             Keys.onLeftPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
             Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
             Keys.onDownPressed: pcGrid.moveCurrentIndexDown()
@@ -348,6 +386,11 @@ CenteredGridView {
                 NavigableMenuItem {
                     text: qsTr("Route: %1").arg(pcTile.routeLabel)
                     onTriggered: routeMenu.open()
+                }
+                NavigableMenuItem {
+                    text: qsTr("Files")
+                    onTriggered: pcTile.openFiles()
+                    visible: pcTile.hasFiles
                 }
                 NavigableMenuItem {
                     text: qsTr("View All Apps")

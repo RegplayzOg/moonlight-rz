@@ -311,9 +311,23 @@ ApplicationWindow {
         }
     }
 
+    onClosing: function(close) {
+        if (filesShell.item && filesShell.item.holdsQuit()) {
+            close.accepted = false
+        }
+    }
+
+    footer: Loader {
+        id: filesShell
+        height: item ? item.implicitHeight : 0
+        active: filesAvailable
+        source: filesAvailable ? "qrc:/gui/files/FilesShell.qml" : ""
+    }
+
     header: ToolBar {
         id: toolBar
         height: 64
+        visible: !(stackView.currentItem && stackView.currentItem.ownBar === true)
         background: Rectangle {
             color: window.cBase
         }
@@ -385,6 +399,7 @@ ApplicationWindow {
                 Shortcut {
                     id: newPcShortcut
                     sequence: StandardKey.New
+                    enabled: addPcButton.visible
                     onActivated: addPcButton.clicked()
                 }
 

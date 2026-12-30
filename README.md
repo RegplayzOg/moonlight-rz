@@ -19,6 +19,8 @@ Your PC's desktop on another computer, over your home network or Tailscale. rzgc
 </tr>
 </table>
 
+**Your PC's files.** Click Files on a PC to see its folders and drives. Videos and music play inside rzgc without downloading them first, and pictures and text open there too. Other files, like a PDF, open in the program your computer uses for them. You can download files and whole folders, and drag files into the window to send them to the PC. A download that was cut off goes on where it stopped. This needs [rzgs](https://github.com/RegplayzOg/rzgs) on a Windows PC, with files allowed for this device.
+
 **Shared clipboard.** Text you copy on one computer can be pasted on the other. This needs Apollo on the PC, with Clipboard Read and Clipboard Set allowed for this device.
 
 **A simple black and gray look.** Each PC has a small mark: filled when it is ready, a light ring when it is not paired yet and a dark ring when it is off.
@@ -49,6 +51,7 @@ If Moonlight is already set up on the computer, rzgc uses the same settings and 
 * Qt 6.11 SDK or later (earlier versions may work but are not officially supported)
 * [Visual Studio 2026](https://visualstudio.microsoft.com/downloads/) (Community edition is fine)
 * Select **MSVC** option during Qt installation. MinGW is not supported.
+* Select **Qt Multimedia** and **Qt Image Formats** too. Without Qt Multimedia the app still builds, and videos open in your default program. Use Qt 6.11 for the video player: Qt 6.12 comes with FFmpeg files that have the same names as the ones rzgc uses, so `build-arch.bat` leaves the player out.
 * [7-Zip](https://www.7-zip.org/) (only if building installers for non-development PCs)
 * Graphics Tools (only if running debug builds)
   * Install "Graphics Tools" in the Optional Features page of the Windows Settings app.
@@ -67,12 +70,16 @@ If Moonlight is already set up on the computer, rzgc uses the same settings and 
   * Debian/Ubuntu:
     * Base Requirements: `libegl1-mesa-dev libgl1-mesa-dev libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libavcodec-dev libavformat-dev libswscale-dev libva-dev libvdpau-dev libxkbcommon-dev wayland-protocols libdrm-dev libexpat1-dev`
     * Qt 6 (Recommended): `qt6-base-dev qt6-declarative-dev libqt6svg6-dev qt6-wayland qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick`
+    * Video and music player (Qt 6 only, optional): `qt6-multimedia-dev qml6-module-qtmultimedia qml6-module-qtquick-dialogs qt6-image-formats-plugins gstreamer1.0-plugins-good gstreamer1.0-libav`
     * Qt 5: `qtbase5-dev qt5-qmake qtdeclarative5-dev qtquickcontrols2-5-dev qml-module-qtquick-controls2 qml-module-qtquick-layouts qml-module-qtquick-window2 qml-module-qtquick2 qtwayland5`
   * RedHat/Fedora (RPM Fusion repo required):
     * Base Requirements: `openssl-devel SDL2-devel SDL2_ttf-devel ffmpeg-devel libva-devel libvdpau-devel opus-devel pulseaudio-libs-devel alsa-lib-devel libdrm-devel expat-devel`
     * Qt 6 (Recommended): `qt6-qtsvg-devel qt6-qtdeclarative-devel`
+    * Video and music player (Qt 6 only, optional): `qt6-qtmultimedia-devel qt6-qtimageformats`
     * Qt 5: `qt5-qtsvg-devel qt5-qtquickcontrols2-devel`
 * Building the Vulkan renderer requires a `libplacebo-dev`/`libplacebo-devel` version of at least v7.349.0 and FFmpeg 6.1 or later.
+
+* The file browser needs Qt 6.2 or later and is left out with older versions. Add `CONFIG+=disable-files` to the `qmake6` command to build without it, or `CONFIG+=disable-player` to build without the video and music player.
 
 ### Build Setup Steps
 1. Install the latest Qt SDK (and optionally, the Qt Creator IDE) from https://www.qt.io/download

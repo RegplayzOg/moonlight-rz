@@ -460,6 +460,18 @@ wayland {
     HEADERS += streaming/video/ffmpeg-renderers/pacer/waylandvsyncsource.h
 }
 
+!disable-files:!versionAtLeast(QT_VERSION, 6.2.0) {
+    CONFIG += disable-files
+}
+!disable-files {
+    message(File browser enabled)
+
+    include(backend/files/files.pri)
+    SOURCES += backend/files/filebridge.cpp
+    HEADERS += backend/files/filebridge.h
+    RESOURCES += files.qrc
+}
+
 RESOURCES += \
     resources.qrc \
     qml.qrc
