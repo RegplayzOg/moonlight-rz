@@ -195,6 +195,11 @@ jobs:
           cat > ../notes.md <<NOTES
           ![rzgc](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/docs/pictures/hero.png)
 
+          **New in 1.1.0**
+          - A Files page: click Files on a PC to see its folders and drives. This needs rzgs on a Windows PC.
+          - Videos and music play inside rzgc without downloading them first. Pictures and text open there too.
+          - Faster downloads that go on where they stopped, and drag and drop to send files to the PC.
+
           **Windows:** download \`rzgc-windows-x64.zip\`, unpack it and open \`rzgc.exe\`.
 
           **Arch Linux:** \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | bash\`

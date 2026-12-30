@@ -19,9 +19,26 @@ Your PC's desktop on another computer, over your home network or Tailscale. rzgc
 </tr>
 </table>
 
-**Your PC's files.** Click Files on a PC to see its folders and drives. Videos and music play inside rzgc without downloading them first, and pictures and text open there too. Other files, like a PDF, open in the program your computer uses for them. You can download files and whole folders, and drag files into the window to send them to the PC. A download that was cut off goes on where it stopped. This needs [rzgs](https://github.com/RegplayzOg/rzgs) on a Windows PC, with files allowed for this device.
+## Your PC's files
 
-**Shared clipboard.** Text you copy on one computer can be pasted on the other. This needs Apollo on the PC, with Clipboard Read and Clipboard Set allowed for this device.
+Click **Files** on a PC to see its folders and drives.
+
+![The Files page with folders, drives and recently opened files](docs/pictures/files.png)
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/pictures/player.png" alt="The video player"><br><b>Videos and music play right away</b><br>They play inside rzgc without downloading them first, and you can jump to any part. Subtitles next to the video are picked up.</td>
+<td width="50%" valign="top"><img src="docs/pictures/files-list.png" alt="A folder of videos with small pictures"><br><b>Download, send and tidy up</b><br>Download files and whole folders, or drag files into the window to send them to the PC. You can also search, rename, copy, move and delete.</td>
+</tr>
+</table>
+
+Pictures and text open inside rzgc too. Other files, like a PDF, open in the program your computer uses for them. A download that was cut off goes on where it stopped, also after you closed the app. While you stream, downloads slow down so the picture stays smooth.
+
+This needs [rzgs](https://github.com/RegplayzOg/rzgs) on a Windows PC, with files allowed for this device.
+
+## Also in rzgc
+
+**Shared clipboard.** Text you copy on one computer can be pasted on the other. This needs rzgs or Apollo on the PC, with copied text allowed for this device.
 
 **A simple black and gray look.** Each PC has a small mark: filled when it is ready, a light ring when it is not paired yet and a dark ring when it is off.
 
