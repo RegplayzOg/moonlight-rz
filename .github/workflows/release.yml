@@ -161,6 +161,8 @@ jobs:
           cd files
           mv rzgc-*-x86_64.AppImage rzgc-linux-x86_64.AppImage
           cat > ../notes.md <<NOTES
+          ![rzgc](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/docs/pictures/hero.webp)
+
           **Windows:** download \`rzgc-windows-x64.zip\`, unpack it and open \`rzgc.exe\`.
 
           **Arch Linux:** \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | bash\`
