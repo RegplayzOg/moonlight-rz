@@ -207,10 +207,10 @@ jobs:
           cat > ../notes.md <<NOTES
           ![rzgc](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/docs/pictures/hero.png)
 
-          **New in 1.1.0**
-          - A Files page: click Files on a PC to see its folders and drives. This needs rzgs on a Windows PC.
-          - Videos and music play inside rzgc without downloading them first. Pictures and text open there too.
-          - Faster downloads that go on where they stopped, and drag and drop to send files to the PC.
+          **New in 1.2.0**
+          - USB sticks, USB disks and phones that are plugged into your Linux laptop can be used on the PC, as if they were plugged in there. Click USB on a PC and pick one.
+          - While you stream, Ctrl+Alt+Shift+U does the same without leaving the stream.
+          - This needs rzgs 1.1.0 on a Windows PC, with "Plug its USB devices into this PC" turned on for this device.
 
           **Windows:** download \`rzgc-windows-x64.zip\`, unpack it and open \`rzgc.exe\`.
 

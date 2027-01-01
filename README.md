@@ -40,9 +40,13 @@ This needs [rzgs](https://github.com/RegplayzOg/rzgs) on a Windows PC, with file
 
 On a Linux laptop, click **USB** on a PC and pick a USB stick, a USB disk or a phone that is plugged into the laptop. Windows on the PC then sees it as if it was plugged in there, until you click **Give back**. While you stream, press **Ctrl+Alt+Shift+U** to do the same without leaving the stream.
 
+![The USB page with a stick on the PC, and a disk and a phone still on the laptop](docs/pictures/usb.png)
+
 Only the devices you pick go to the PC. Keyboards, mice and the disk your laptop runs from are never offered. A phone has to be set to file transfer first, and it charges from the laptop all the time.
 
 This needs [rzgs](https://github.com/RegplayzOg/rzgs) on a Windows PC, with "Plug its USB devices into this PC" turned on for this device. The first time, press **Allow** on that page. It adds a small rule to your laptop that lets the apps you run use USB sticks, USB disks and phones directly.
+
+USB is made for short cables, so it gets slow over a long distance. Use it at home, and use **Files** for big files when you are far away.
 
 ## Also in rzgc
 

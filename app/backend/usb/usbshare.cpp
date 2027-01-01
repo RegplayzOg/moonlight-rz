@@ -12,7 +12,7 @@
 
 static constexpr int STATUS_LIMIT_MS = 7000;
 static constexpr int ATTACH_LIMIT_MS = 15000;
-static constexpr int EJECT_LIMIT_MS = 30000;
+static constexpr int EJECT_LIMIT_MS = 90000;
 static constexpr int MOST_REFUSALS = 3;
 static constexpr int DISK_LOOK_MS = 25;
 
