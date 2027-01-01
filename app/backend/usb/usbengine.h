@@ -141,6 +141,7 @@ private:
     size_t m_Held = 0;
     size_t m_MostHeld = 0;
     bool m_Starved = false;
+    bool m_Backed = false;
 
     std::deque<Chunk> m_Out;
     size_t m_OutBytes = 0;

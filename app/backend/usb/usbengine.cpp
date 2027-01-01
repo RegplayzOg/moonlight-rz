@@ -120,7 +120,8 @@ UsbEngine::End UsbEngine::run()
                 break;
             }
 
-            int patience = heard == More ? 0 : m_Starved ? STARVED_MS : -1;
+            bool room = m_Backed && m_OutBytes <= MOST_UNSENT;
+            int patience = heard == More || room ? 0 : m_Starved ? STARVED_MS : -1;
             if (m_Stage == Greeting) {
                 auto left = std::chrono::duration_cast<std::chrono::milliseconds>(greetingEnd - Clock::now()).count();
                 if (left <= 0) {
@@ -425,6 +426,7 @@ void UsbEngine::unlink(uint32_t number, uint32_t target)
 void UsbEngine::pump()
 {
     m_Starved = false;
+    m_Backed = false;
     for (Lane &one : m_Lanes) {
         if (!one.waiting.empty()) {
             pumpLane(one);
@@ -447,6 +449,7 @@ void UsbEngine::pumpLane(Lane &lane)
             continue;
         }
         if (job.in && job.length > TINY && m_OutBytes > MOST_UNSENT) {
+            m_Backed = true;
             return;
         }
         int result = launch(job);
