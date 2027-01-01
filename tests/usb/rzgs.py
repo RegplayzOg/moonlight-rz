@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import socket
 import ssl
 import struct
@@ -80,6 +81,17 @@ def talk(pc, connection, key, device):
         pass
 
 
+def speed(args):
+    given = [args.get(key) for key in ('vendor', 'product', 'chunk')]
+    if given == [None, None, None]:
+        return 'none'
+    if None in given or args['kind'] != 'storage' or not all(re.fullmatch('[0-9a-fA-F]{4}', one) for one in given[:2]):
+        return ''
+    if not re.fullmatch('[1-9][0-9]{4,6}', given[2]) or int(given[2]) % 4096 or not 65536 < int(given[2]) <= 1048576:
+        return ''
+    return ' '.join(given)
+
+
 def plug(pc, connection, args, fields):
     if fields.get('upgrade') != 'rz-usb' or fields.get('connection', '').lower() != 'upgrade':
         reply(connection, 400, {'error': 'bad_request'})
@@ -91,6 +103,13 @@ def plug(pc, connection, args, fields):
         pc.tell('refused', way)
         reply(connection, codes[way][0], {'error': codes[way][1]})
         return
+    if way != 'early':
+        asked = speed(args)
+        if not asked:
+            pc.tell('bad', 'speed')
+            reply(connection, 400, {'error': 'bad_request'})
+            return
+        pc.tell('speed', asked)
     with pc.lock:
         pc.count += 1
         key = f'd{pc.count}'
@@ -132,7 +151,7 @@ def serve(pc, raw):
         method, target, _ = lines[0].split(' ')
         fields = {line.split(':', 1)[0].strip().lower(): line.split(':', 1)[1].strip() for line in lines[1:] if ':' in line}
         parts = urllib.parse.urlsplit(target)
-        args = {key: value[0] for key, value in urllib.parse.parse_qs(parts.query).items()}
+        args = {key: value[0] for key, value in urllib.parse.parse_qs(parts.query, keep_blank_values=True).items()}
         if pc.mode == 'old':
             reply(connection, 404, {})
         elif pc.mode == 'stopping':

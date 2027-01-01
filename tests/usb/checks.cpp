@@ -430,6 +430,54 @@ static void bulk()
         CHECK(rig.finish());
         CHECK(rig.device.heard[2] == std::string(data.begin(), data.end()));
     }
+
+    s_Part = "one megabyte at a time, slowly";
+    struct Way
+    {
+        uint32_t largest;
+        size_t memory;
+    };
+    for (const Way &way : { Way { 1024 * 1024, size_t(-1) }, Way { 128 * 1024, size_t(-1) }, Way { 16 * 1024, size_t(-1) }, Way { 1024 * 1024, 100 * 1024 } }) {
+        Rig rig;
+        rig.device.largest = way.largest;
+        rig.device.memory = way.memory;
+        std::vector<uint8_t> data = pattern(1024 * 1024, 4);
+        size_t at = 0;
+        rig.device.answer = [&](UsbPiece &piece) {
+            if (piece.endpoint & 0x80) {
+                memcpy(piece.data, data.data() + at, piece.size);
+                at = (at + piece.size) % data.size();
+            }
+        };
+        rig.start();
+        static constexpr size_t STEP = 64 * 1024;
+        uint32_t number = 0;
+        for (int round = 0; round < 3; round++) {
+            rig.tell(submit(++number, true, 1, uint32_t(data.size())));
+            std::vector<uint8_t> got(HEAD_SIZE + data.size());
+            bool whole = true;
+            for (size_t from = 0; from < got.size() && whole; from += STEP) {
+                usleep(2000);
+                whole = rig.hear(&got[from], std::min(STEP, got.size() - from));
+            }
+            CHECK(whole && read32(&got[4]) == number && read32(&got[20]) == 0 && read32(&got[24]) == data.size());
+            CHECK(memcmp(&got[HEAD_SIZE], data.data(), data.size()) == 0);
+
+            rig.tell(submit(++number, false, 2, uint32_t(data.size())));
+            for (size_t from = 0; from < data.size(); from += STEP) {
+                usleep(2000);
+                rig.tell(std::vector<uint8_t>(data.begin() + long(from), data.begin() + long(from + STEP)));
+            }
+            Answer one = rig.answer();
+            ANSWER(one, number, 0);
+            CHECK(one.actual == data.size());
+        }
+        rig.stop.ring();
+        CHECK(rig.finish());
+        std::string once(data.begin(), data.end());
+        CHECK(rig.device.heard[2] == once + once + once);
+        CHECK(rig.mostHeld() == data.size());
+    }
 }
 
 static void orders()
@@ -631,6 +679,28 @@ static void limits()
         rig.stop.ring();
         CHECK(rig.finish());
         CHECK(rig.mostHeld() <= 33 * 1024 * 1024);
+    }
+
+    s_Part = "bounded memory, nobody reads";
+    {
+        Rig rig;
+        rig.start();
+        static constexpr uint32_t COUNT = 60;
+        for (uint32_t i = 0; i < COUNT; i++) {
+            rig.tell(submit(i, true, 1, 1024 * 1024));
+        }
+        usleep(500000);
+        {
+            std::lock_guard<std::mutex> guard(rig.device.lock);
+            CHECK(rig.device.sent.size() >= 12 && rig.device.sent.size() < 32);
+        }
+        std::vector<uint8_t> got;
+        for (uint32_t i = 0; i < COUNT; i++) {
+            ANSWER(rig.answer(&got), i, 0);
+            CHECK(got.size() == 1024 * 1024);
+        }
+        rig.stop.ring();
+        CHECK(rig.finish());
     }
 
     s_Part = "device leaves";
@@ -966,6 +1036,38 @@ static void scout()
         CHECK(!tree.shows("1-3"));
         tree.device("1-4", 7, "1111", "0001", "", "Generic", "Mass Storage Device", "removable", { { 8, 6, 0x50 }, { 3, 1, 1, 3 } });
         CHECK(!tree.shows("1-4"));
+    }
+
+    s_Part = "size of one order";
+    {
+        Tree tree;
+        uint32_t bytes = 7;
+        auto reads = [&]() {
+            bytes = 7;
+            return UsbScout(tree.root).chunk("1-2", bytes);
+        };
+        auto set = [&](const std::string &disk, const std::string &text) {
+            tree.write("/sys/bus/usb/devices/1-2/1-2:1.0/host4/target4:0:0/4:0:0:0/block/" + disk + "/queue/max_hw_sectors_kb", text);
+        };
+        tree.device("1-2", 5, "1111", "0001", "S1", "", "", "removable", store);
+        CHECK(!reads() && bytes == 7);
+        tree.disk("1-2", "sdb", 16, 62500000);
+        CHECK(!reads() && bytes == 7);
+        const std::vector<std::pair<std::string, uint32_t>> sizes {
+            { "120\n", 122880 }, { "1024\n", 1048576 }, { "512\n", 524288 }, { "68\n", 69632 }, { "4194303\n", 1048576 },
+            { "99999999999999999999999\n", 1048576 }, { "64\n", 0 }, { "32\n", 0 }, { "126\n", 0 }, { "0\n", 0 }, { "-1\n", 0 }, { "many\n", 0 },
+        };
+        for (const auto &one : sizes) {
+            set("sdb", one.first);
+            CHECK(reads() && bytes == one.second);
+        }
+        set("sdb", "1024\n");
+        tree.disk("1-2", "sdc", 32, 62500000);
+        CHECK(!reads() && bytes == 7);
+        set("sdc", "120\n");
+        CHECK(reads() && bytes == 122880);
+        set("sdc", "64\n");
+        CHECK(reads() && bytes == 0);
     }
 
     s_Part = "phones";

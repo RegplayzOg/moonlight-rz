@@ -153,7 +153,10 @@ pass "Linux sees the software stick as $first, $near_disk"
 
 "$build/export" list > "$work/list"
 note "device list: $(cat "$work/list")"
-check "the device list shows it with its size" grep -q "^$first .* storage 100663296 allowed \[Test Software Stick\]" "$work/list"
+check "the device list shows it with its size" grep -q "^$first .* storage 100663296 [0-9]* allowed \[Test Software Stick\]" "$work/list"
+most=$(cat "/sys/block/$near_disk/queue/max_hw_sectors_kb")
+[ "$most" -le 1024 ] || most=1024
+check "and the $most KB that this kernel asks for at once" grep -q "^$first .* storage 100663296 $((most * 1024)) allowed" "$work/list"
 took=$(speed dd if="/dev/$near_disk" of=/dev/null bs=1M count=64 iflag=direct)
 note "straight from the stick: read $(rate 65536 "$took")"
 if [ "$took" = 0 ]; then fail "reading straight from the stick"; cat "$work/dd.log"; fi

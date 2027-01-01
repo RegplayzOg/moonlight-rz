@@ -50,6 +50,7 @@ public:
         int settle = 2000;
         int closeWait = 5000;
         int greeting = 45000;
+        int diskWait = 4000;
     };
 
     UsbShare(UsbHands &hands, const UsbFound &found, const QString &uuid, bool patient, const Pace &pace, std::function<void()> told);
@@ -82,6 +83,7 @@ private:
     void run();
     Step turn();
     Step obtain();
+    std::string target() const;
     Step connected(UsbTls &pipe, const std::string &id);
     Step ended(UsbTls &pipe, const std::string &id, bool started);
     Step fail(UsbTrouble trouble, const QStringList &users = {});
@@ -108,6 +110,7 @@ private:
     std::thread m_Ejector;
 
     std::unique_ptr<UsbPort> m_Port;
+    uint32_t m_Chunk = 0;
     int m_Refusals = 0;
     int64_t m_StaleSince = 0;
     int64_t m_LostSince = 0;

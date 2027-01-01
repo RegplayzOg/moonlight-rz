@@ -19,6 +19,10 @@
 static constexpr size_t MOST_TEXT = 256 * 1024;
 static constexpr int DEEPEST = 8;
 static constexpr int NAME_BYTES = 120;
+static constexpr uint64_t KILO = 1024;
+static constexpr uint64_t LARGEST_CHUNK = 1024 * KILO;
+static constexpr uint64_t USUAL_CHUNK = 64 * KILO;
+static constexpr uint64_t PAGE = 4 * KILO;
 
 static constexpr uint8_t CLASS_HID = 0x03;
 static constexpr uint8_t CLASS_IMAGE = 0x06;
@@ -348,6 +352,31 @@ std::vector<UsbBlock> UsbScout::blocksUnder(const std::string &folder, const Sys
 std::vector<UsbBlock> UsbScout::blocks(const std::string &port) const
 {
     return blocksUnder(m_Root + "/sys/bus/usb/devices/" + port + '/', system());
+}
+
+bool UsbScout::chunk(const std::string &port, uint32_t &bytes) const
+{
+    size_t disks = 0;
+    bool missing = false;
+    uint64_t smallest = LARGEST_CHUNK;
+    walk(m_Root + "/sys/bus/usb/devices/" + port, DEEPEST, [&](const std::string &path, const std::string &name) {
+        if (name != "block") {
+            return true;
+        }
+        for (const std::string &disk : list(path)) {
+            std::string text = readLine(path + '/' + disk + "/queue/max_hw_sectors_kb");
+            bool number = text.find_first_not_of("0123456789") == std::string::npos;
+            disks++;
+            missing |= text.empty();
+            smallest = std::min<uint64_t>(smallest, number ? std::min<uint64_t>(strtoull(text.c_str(), nullptr, 10), LARGEST_CHUNK) * KILO : 0);
+        }
+        return false;
+    });
+    if (disks == 0 || missing) {
+        return false;
+    }
+    bytes = smallest > USUAL_CHUNK && smallest % PAGE == 0 ? uint32_t(smallest) : 0;
+    return true;
 }
 
 bool UsbScout::holdsSystem(const UsbBlock &block, const System &system) const

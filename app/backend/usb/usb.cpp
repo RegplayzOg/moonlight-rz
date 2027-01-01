@@ -60,38 +60,24 @@ void Usb::giveAllBack(bool force)
     }
 }
 
-static bool holds(const UsbShares::Device &device, const QString &uuid)
-{
-    return device.shared && device.uuid == uuid && (device.view.phase == UsbShare::Ready || device.view.phase == UsbShare::Ejecting);
-}
-
 QStringList Usb::heldBy(const QString &uuid) const
 {
-    QStringList names;
-    const QList<UsbShares::Device> devices = UsbShares::get()->devices();
-    for (const UsbShares::Device &device : devices) {
-        if (holds(device, uuid)) {
-            names << QString::fromStdString(device.found.name);
-        }
-    }
-    return names;
+    return uuid.isEmpty() ? QStringList() : UsbShares::get()->onPcs(uuid);
 }
 
 void Usb::giveBackFrom(const QString &uuid)
 {
-    const QList<UsbShares::Device> devices = UsbShares::get()->devices();
-    for (const UsbShares::Device &device : devices) {
-        if (holds(device, uuid)) {
-            UsbShares::get()->giveBack(QString::fromStdString(device.found.port), false);
-        }
+    if (!uuid.isEmpty()) {
+        UsbShares::get()->giveBackFrom(uuid);
     }
 }
 
-QString Usb::stuck() const
+QString Usb::stuck(const QString &uuid) const
 {
     const QList<UsbShares::Device> devices = UsbShares::get()->devices();
     for (const UsbShares::Device &device : devices) {
-        if (device.shared && device.view.phase == UsbShare::Ready && device.trouble != UsbTrouble::None) {
+        bool asked = device.shared && (uuid.isEmpty() || device.uuid == uuid);
+        if (asked && device.view.phase == UsbShare::Ready && device.trouble != UsbTrouble::None) {
             QString pc = FileLinks::get()->link(device.uuid).name;
             return UsbWords::title(device.trouble, pc) + QStringLiteral(". ")
                     + UsbWords::text(device.trouble, QString::fromStdString(device.found.name), pc, device.users);

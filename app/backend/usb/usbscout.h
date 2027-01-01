@@ -48,6 +48,7 @@ public:
 
     std::vector<UsbFound> look() const;
     std::vector<UsbBlock> blocks(const std::string &port) const;
+    bool chunk(const std::string &port, uint32_t &bytes) const;
 
 private:
     struct Mount

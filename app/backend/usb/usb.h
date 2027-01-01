@@ -23,7 +23,7 @@ public:
     Q_INVOKABLE void giveAllBack(bool force);
     Q_INVOKABLE QStringList heldBy(const QString &uuid) const;
     Q_INVOKABLE void giveBackFrom(const QString &uuid);
-    Q_INVOKABLE QString stuck() const;
+    Q_INVOKABLE QString stuck(const QString &uuid = QString()) const;
 
 signals:
     void changed();

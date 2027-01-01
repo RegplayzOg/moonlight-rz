@@ -17,8 +17,11 @@
 #include <QtTest>
 
 #include <cstdio>
+#include <set>
 
 static const QString PC = QStringLiteral("pc-one");
+static const QString OTHER_PC = QStringLiteral("pc-two");
+static constexpr int NO_DISK = -1;
 
 static std::string contents(const QString &path)
 {
@@ -106,6 +109,7 @@ struct Desk
     std::mutex lock;
     std::vector<UsbFound> found;
     std::map<std::string, std::shared_ptr<FakeDevice>> devices;
+    std::set<std::string> away;
     UsbRoute route;
     UsbRelease::Result release = UsbRelease::Free;
     QStringList users;
@@ -113,6 +117,8 @@ struct Desk
     int taken = 0;
     int given = 0;
     int reconnected = 0;
+    int chunk = 122880;
+    int asked = 0;
 };
 
 class FakeHands : public UsbHands
@@ -141,6 +147,17 @@ public:
         return m_Desk.route;
     }
 
+    bool chunk(const UsbFound &found, uint32_t &bytes) override
+    {
+        std::lock_guard<std::mutex> guard(m_Desk.lock);
+        m_Desk.asked++;
+        if (m_Desk.chunk == NO_DISK || m_Desk.away.count(found.node) > 0) {
+            return false;
+        }
+        bytes = uint32_t(m_Desk.chunk);
+        return true;
+    }
+
     UsbRelease::Result release(const UsbFound &, const UsbBell &, QStringList &users) override
     {
         std::lock_guard<std::mutex> guard(m_Desk.lock);
@@ -160,12 +177,14 @@ public:
             return nullptr;
         }
         m_Desk.taken++;
+        m_Desk.away.insert(found.node);
         return std::unique_ptr<UsbPort>(new FakePort(*device->second, found.port));
     }
 
-    void giveBack(std::unique_ptr<UsbPort>, const UsbFound &) override
+    void giveBack(std::unique_ptr<UsbPort>, const UsbFound &found) override
     {
         std::lock_guard<std::mutex> guard(m_Desk.lock);
+        m_Desk.away.erase(found.node);
         m_Desk.given++;
     }
 
@@ -264,6 +283,12 @@ private:
         return (*m_Desk).*what;
     }
 
+    void setChunk(int bytes)
+    {
+        std::lock_guard<std::mutex> guard(m_Desk->lock);
+        m_Desk->chunk = bytes;
+    }
+
     bool failsWith(const std::string &port, UsbTrouble trouble)
     {
         m_Shares->use(QString::fromStdString(port), PC);
@@ -288,6 +313,7 @@ private:
         pace.settle = 100;
         pace.closeWait = 2000;
         pace.greeting = 1500;
+        pace.diskWait = 1000;
         m_Shares.reset(new UsbShares);
         connect(m_Shares.get(), &UsbShares::noticed, this, [this](const QString &text) { m_Notices << text; });
         m_Shares->start(std::make_unique<FakeHands>(*m_Desk), pace);
@@ -415,6 +441,104 @@ private slots:
         m_Pc.order(QStringLiteral("up"));
         QTRY_VERIFY(isReady("1-2"));
         QCOMPARE(desk(&Desk::taken), 2);
+    }
+
+    void speedIsRemembered()
+    {
+        const QString usual = QStringLiteral("speed 1111 2222 122880");
+        plug(stick());
+        m_Shares->use(QStringLiteral("1-2"), PC);
+        QCOMPARE(m_Pc.next(QStringLiteral("speed")), usual);
+        QTRY_VERIFY(isReady("1-2"));
+        QCOMPARE(desk(&Desk::asked), 1);
+
+        setChunk(NO_DISK);
+        m_Pc.order(QStringLiteral("drop"));
+        QCOMPARE(m_Pc.next(QStringLiteral("speed")), usual);
+        QTRY_VERIFY(isReady("1-2"));
+        QCOMPARE(desk(&Desk::taken), 1);
+
+        m_Pc.order(QStringLiteral("down"));
+        m_Pc.order(QStringLiteral("drop"));
+        QTRY_COMPARE(desk(&Desk::given), 1);
+        m_Pc.order(QStringLiteral("up"));
+        QCOMPARE(m_Pc.next(QStringLiteral("speed")), usual);
+        QTRY_VERIFY(isReady("1-2"));
+        QCOMPARE(desk(&Desk::taken), 2);
+        QCOMPARE(desk(&Desk::asked), 1);
+    }
+
+    void speedIsLeftOut()
+    {
+        const QString none = QStringLiteral("speed none");
+        plug(phone("aaaa"));
+        m_Shares->use(QStringLiteral("1-3"), PC);
+        QCOMPARE(m_Pc.next(QStringLiteral("speed")), none);
+        QTRY_VERIFY(isReady("1-3"));
+        QCOMPARE(desk(&Desk::asked), 0);
+
+        setChunk(0);
+        plug(stick("1-4", "S4"));
+        m_Shares->use(QStringLiteral("1-4"), PC);
+        QCOMPARE(m_Pc.next(QStringLiteral("speed")), none);
+        QTRY_VERIFY(isReady("1-4"));
+        QCOMPARE(desk(&Desk::asked), 1);
+
+        setChunk(NO_DISK);
+        plug(stick("1-5", "S5"));
+        m_Shares->use(QStringLiteral("1-5"), PC);
+        QCOMPARE(m_Pc.next(QStringLiteral("speed")), none);
+        QTRY_VERIFY(isReady("1-5"));
+        QVERIFY(desk(&Desk::asked) > 2);
+    }
+
+    void speedOfALateDisk()
+    {
+        setChunk(NO_DISK);
+        plug(stick());
+        m_Shares->use(QStringLiteral("1-2"), PC);
+        QTRY_VERIFY(desk(&Desk::asked) > 2);
+        QCOMPARE(desk(&Desk::taken), 0);
+        setChunk(1048576);
+        QCOMPARE(m_Pc.next(QStringLiteral("speed")), QStringLiteral("speed 1111 2222 1048576"));
+        QTRY_VERIFY(isReady("1-2"));
+    }
+
+    void pcWithoutTheSpeedFields()
+    {
+        m_Pc.order(QStringLiteral("attach early"));
+        plug(stick());
+        m_Shares->use(QStringLiteral("1-2"), PC);
+        QCOMPARE(m_Pc.next(QStringLiteral("attach")), QStringLiteral("attach 1-2 storage Test_Stick"));
+        QTRY_VERIFY(isReady("1-2"));
+        QCOMPARE(m_Pc.count(QStringLiteral("speed")), 0);
+    }
+
+    void givenBackFromOnePc()
+    {
+        UsbFound second = stick("1-4", "S4");
+        second.name = "Second Stick";
+        plug(stick());
+        plug(second);
+        m_Shares->use(QStringLiteral("1-2"), PC);
+        m_Shares->use(QStringLiteral("1-4"), OTHER_PC);
+        QTRY_VERIFY(isReady("1-2") && isReady("1-4"));
+        QCOMPARE(m_Shares->onPcs().size(), 2);
+        QCOMPARE(m_Shares->onPcs(PC), QStringList { QStringLiteral("Test Stick") });
+        QCOMPARE(m_Shares->onPcs(OTHER_PC), QStringList { QStringLiteral("Second Stick") });
+        QVERIFY(m_Shares->onPcs(QStringLiteral("pc-three")).isEmpty());
+
+        m_Pc.order(QStringLiteral("eject in_use"));
+        m_Shares->giveBackFrom(PC);
+        QTRY_COMPARE(int(device("1-2").trouble), int(UsbTrouble::OpenInWindows));
+        QCOMPARE(m_Shares->onPcs(PC).size(), 1);
+        m_Pc.order(QStringLiteral("eject ok"));
+        m_Shares->giveBackFrom(PC);
+        QTRY_VERIFY(m_Shares->onPcs(PC).isEmpty());
+        QTRY_VERIFY(!device("1-2").shared);
+        QVERIFY(isReady("1-4"));
+        QCOMPARE(m_Shares->onPcs(), QStringList { QStringLiteral("Second Stick") });
+        QCOMPARE(m_Pc.count(QStringLiteral("eject")), 2);
     }
 
     void takenOutOnThePc()

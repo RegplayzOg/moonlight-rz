@@ -51,6 +51,11 @@ UsbRoute UsbRealHands::route(const QString &uuid)
     return route;
 }
 
+bool UsbRealHands::chunk(const UsbFound &found, uint32_t &bytes)
+{
+    return m_Scout.chunk(found.port, bytes);
+}
+
 UsbRelease::Result UsbRealHands::release(const UsbFound &found, const UsbBell &stop, QStringList &users)
 {
     if (found.kind == UsbFound::Storage) {

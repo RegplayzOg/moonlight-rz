@@ -47,10 +47,11 @@ public:
     bool looked() const;
     Pc pc(const QString &uuid) const;
     bool always(const QString &uuid, const QString &key) const;
-    QStringList onPcs() const;
+    QStringList onPcs(const QString &uuid = QString()) const;
 
     void use(const QString &port, const QString &uuid);
     void giveBack(const QString &port, bool force);
+    void giveBackFrom(const QString &uuid);
     void setAlways(const QString &port, const QString &uuid, bool on);
     void lookAgain();
 

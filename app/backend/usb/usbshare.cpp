@@ -14,6 +14,7 @@ static constexpr int STATUS_LIMIT_MS = 7000;
 static constexpr int ATTACH_LIMIT_MS = 15000;
 static constexpr int EJECT_LIMIT_MS = 30000;
 static constexpr int MOST_REFUSALS = 3;
+static constexpr int DISK_LOOK_MS = 25;
 
 static int64_t now()
 {
@@ -166,8 +167,26 @@ void UsbShare::letGo()
     }
 }
 
+std::string UsbShare::target() const
+{
+    static const char *const kinds[] = { "storage", "phone", "other" };
+    std::string text = "/usb/attach?busid=" + UsbTls::escape(m_Found.port) + "&name=" + UsbTls::escape(m_Found.name) + "&kind=" + kinds[m_Found.kind];
+    if (m_Chunk > 0 && m_Found.vendor.size() == 4 && m_Found.product.size() == 4) {
+        text += "&vendor=" + UsbTls::escape(m_Found.vendor) + "&product=" + UsbTls::escape(m_Found.product) + "&chunk=" + std::to_string(m_Chunk);
+    }
+    return text;
+}
+
 UsbShare::Step UsbShare::obtain()
 {
+    if (m_Found.kind == UsbFound::Storage && m_Chunk == 0) {
+        int64_t until = now() + m_Pace.diskWait;
+        while (!m_Hands.chunk(m_Found, m_Chunk) && now() < until) {
+            if (m_Stop.wait(DISK_LOOK_MS)) {
+                return Done;
+            }
+        }
+    }
     QStringList users;
     UsbRelease::Result released = m_Hands.release(m_Found, m_Stop, users);
     if (released == UsbRelease::Stopped) {
@@ -207,9 +226,7 @@ UsbShare::Step UsbShare::turn()
         }
     }
 
-    static const char *const kinds[] = { "storage", "phone", "other" };
-    std::string target = "/usb/attach?busid=" + UsbTls::escape(m_Found.port) + "&name=" + UsbTls::escape(m_Found.name) + "&kind=" + kinds[m_Found.kind];
-    fault = pipe.ask(route, "GET", target, { { "Connection", "Upgrade" }, { "Upgrade", "rz-usb" } }, answer, ATTACH_LIMIT_MS);
+    fault = pipe.ask(route, "GET", target(), { { "Connection", "Upgrade" }, { "Upgrade", "rz-usb" } }, answer, ATTACH_LIMIT_MS);
     if (fault == UsbTls::Stopped) {
         return Done;
     }

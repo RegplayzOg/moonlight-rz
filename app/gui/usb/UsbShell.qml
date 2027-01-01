@@ -10,6 +10,7 @@ Item {
 
     property bool letGo: false
     property bool leaving: false
+    property string clearing: ""
 
     function quit() {
         letGo = true
@@ -41,12 +42,39 @@ Item {
         }
         keepDialog.ask({
             heading: held.length === 1 ? qsTr("%1 is still on %2").arg(held[0]).arg(name) : qsTr("USB devices are still on %1").arg(name),
-            body: qsTr("Give it back first, so no files are lost. Then delete the PC."),
+            body: held.length === 1 ? qsTr("Give it back first, so no files are lost. Then delete the PC.") : qsTr("Give them back first, so no files are lost. Then delete the PC."),
             yes: qsTr("Give back"),
             no: qsTr("Cancel"),
-            onYes: function() { Usb.giveBackFrom(uuid) }
+            onYes: function() { usbShell.clear(uuid) }
         })
         return true
+    }
+
+    function clear(uuid) {
+        clearing = uuid
+        Usb.giveBackFrom(uuid)
+        lookAtPc()
+    }
+
+    function lookAtPc() {
+        if (clearing === "") {
+            return
+        }
+        var uuid = clearing
+        var problem = Usb.stuck(uuid)
+        if (Usb.heldBy(uuid).length === 0) {
+            clearing = ""
+        }
+        else if (problem !== "") {
+            clearing = ""
+            keepDialog.ask({
+                heading: qsTr("Not ejected yet"),
+                body: problem,
+                yes: qsTr("Try again"),
+                no: qsTr("Cancel"),
+                onYes: function() { usbShell.clear(uuid) }
+            })
+        }
     }
 
     function leave() {
@@ -90,7 +118,10 @@ Item {
 
     Connections {
         target: Usb
-        function onChanged() { usbShell.look() }
+        function onChanged() {
+            usbShell.look()
+            usbShell.lookAtPc()
+        }
     }
 
     AskDialog {

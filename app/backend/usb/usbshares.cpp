@@ -433,13 +433,18 @@ bool UsbShares::always(const QString &uuid, const QString &key) const
     return m_Always.contains(alwaysEntry(uuid, key));
 }
 
-QStringList UsbShares::onPcs() const
+static bool onPc(const UsbShare &share, const QString &uuid)
+{
+    UsbShare::Phase phase = share.view().phase;
+    return (phase == UsbShare::Ready || phase == UsbShare::Ejecting) && (uuid.isEmpty() || share.uuid() == uuid);
+}
+
+QStringList UsbShares::onPcs(const QString &uuid) const
 {
     std::lock_guard<std::mutex> lock(m_Lock);
     QStringList names;
     for (const auto &one : m_Shares) {
-        UsbShare::Phase phase = one.second->view().phase;
-        if (phase == UsbShare::Ready || phase == UsbShare::Ejecting) {
+        if (onPc(*one.second, uuid)) {
             names << QString::fromStdString(one.second->found().name);
         }
     }
@@ -485,6 +490,22 @@ void UsbShares::giveBack(const QString &port, bool force)
         share->giveBack(force);
     }
     m_Wake.ring();
+}
+
+void UsbShares::giveBackFrom(const QString &uuid)
+{
+    QStringList ports;
+    {
+        std::lock_guard<std::mutex> lock(m_Lock);
+        for (const auto &one : m_Shares) {
+            if (onPc(*one.second, uuid)) {
+                ports << QString::fromStdString(one.first);
+            }
+        }
+    }
+    for (const QString &port : std::as_const(ports)) {
+        giveBack(port, false);
+    }
 }
 
 void UsbShares::setAlways(const QString &port, const QString &uuid, bool on)

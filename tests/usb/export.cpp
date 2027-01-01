@@ -22,9 +22,12 @@ static UsbBell s_Stop;
 static int list()
 {
     static const char *const kinds[] = { "storage", "phone", "other" };
-    for (const UsbFound &one : UsbScout().look()) {
-        printf("%s %s %s %llu %s [%s]\n", one.port.c_str(), one.node.c_str(), kinds[one.kind],
-               static_cast<unsigned long long>(one.bytes), one.allowed ? "allowed" : "locked", one.name.c_str());
+    UsbScout scout;
+    for (const UsbFound &one : scout.look()) {
+        uint32_t chunk = 0;
+        scout.chunk(one.port, chunk);
+        printf("%s %s %s %llu %u %s [%s]\n", one.port.c_str(), one.node.c_str(), kinds[one.kind],
+               static_cast<unsigned long long>(one.bytes), chunk, one.allowed ? "allowed" : "locked", one.name.c_str());
     }
     return 0;
 }
