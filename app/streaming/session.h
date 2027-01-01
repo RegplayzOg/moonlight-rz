@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <QMap>
 #include <QSemaphore>
 #include <QQuickWindow>
@@ -14,6 +15,7 @@
 #include "video/overlaymanager.h"
 
 class ClipboardSync;
+struct UsbNoticeBox;
 
 class SupportedVideoFormatList : public QList<int>
 {
@@ -163,6 +165,14 @@ private:
 
     void showClipboardNotice(const QString& text);
 
+    void startUsbNotices();
+
+    void stopUsbNotices();
+
+    void showUsbNotice(int finished);
+
+    void useUsbDevice();
+
     bool populateDecoderProperties(SDL_Window* window);
 
     IAudioRenderer* createAudioRenderer(const POPUS_MULTISTREAM_CONFIGURATION opusConfig);
@@ -287,6 +297,10 @@ private:
     ClipboardSync* m_ClipboardSync = nullptr;
     int m_ClipboardSession = 0;
     QByteArray m_ClipboardNotice;
+    std::shared_ptr<UsbNoticeBox> m_UsbNoticeBox;
+    QMetaObject::Connection m_UsbNoticeConnection;
+    QByteArray m_UsbNotice;
+    int m_UsbNoticeCount = 0;
 
     OpusMSDecoder* m_OpusDecoder;
     IAudioRenderer* m_AudioRenderer;

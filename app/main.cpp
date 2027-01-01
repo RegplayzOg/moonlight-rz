@@ -74,6 +74,10 @@
 #include "backend/files/files.h"
 #endif
 
+#ifdef HAVE_USB
+#include "backend/usb/usb.h"
+#endif
+
 #if defined(Q_OS_WIN32)
 #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
 
@@ -996,6 +1000,9 @@ int main(int argc, char *argv[])
 #ifdef HAVE_FILES
                                                   FileBridge::watch(manager);
 #endif
+#ifdef HAVE_USB
+                                                  Usb::begin();
+#endif
                                                   return manager;
                                               });
     qmlRegisterSingletonType<AutoUpdateChecker>("AutoUpdateChecker", 1, 0,
@@ -1021,6 +1028,9 @@ int main(int argc, char *argv[])
 
 #ifdef HAVE_FILES
     Files::registerTypes();
+#endif
+#ifdef HAVE_USB
+    Usb::registerTypes();
 #endif
 
     // Create the identity manager on the main thread
@@ -1101,6 +1111,11 @@ int main(int argc, char *argv[])
 #else
         engine.rootContext()->setContextProperty("filesAvailable", false);
 #endif
+#ifdef HAVE_USB
+        engine.rootContext()->setContextProperty("usbAvailable", true);
+#else
+        engine.rootContext()->setContextProperty("usbAvailable", false);
+#endif
 
         // Load the main.qml file
         engine.load(QUrl(QStringLiteral("qrc:/gui/main.qml")));
@@ -1109,6 +1124,10 @@ int main(int argc, char *argv[])
     }
 
     int err = app.exec();
+
+#ifdef HAVE_USB
+    Usb::halt();
+#endif
 
 #ifdef HAVE_FILES
     if (Files::started()) {

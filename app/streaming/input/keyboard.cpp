@@ -181,6 +181,12 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         updateKeyboardGrabState();
         break;
 
+    case KeyComboUseUsbDevice:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Detected USB device combo");
+        Session::get()->useUsbDevice();
+        break;
+
     default:
         Q_UNREACHABLE();
     }

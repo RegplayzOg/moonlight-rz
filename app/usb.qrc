@@ -1,0 +1,12 @@
+<RCC>
+    <qresource prefix="/">
+        <file>gui/usb/UsbRow.qml</file>
+        <file>gui/usb/UsbShell.qml</file>
+        <file>gui/usb/UsbView.qml</file>
+        <file>res/files/phone.svg</file>
+        <file>res/files/plug.svg</file>
+    </qresource>
+    <qresource prefix="/usb">
+        <file alias="70-rzgc-usb.rules">deploy/linux/70-rzgc-usb.rules</file>
+    </qresource>
+</RCC>

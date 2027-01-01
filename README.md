@@ -36,6 +36,14 @@ Pictures and text open inside rzgc too. Other files, like a PDF, open in the pro
 
 This needs [rzgs](https://github.com/RegplayzOg/rzgs) on a Windows PC, with files allowed for this device.
 
+## USB sticks and phones
+
+On a Linux laptop, click **USB** on a PC and pick a USB stick, a USB disk or a phone that is plugged into the laptop. Windows on the PC then sees it as if it was plugged in there, until you click **Give back**. While you stream, press **Ctrl+Alt+Shift+U** to do the same without leaving the stream.
+
+Only the devices you pick go to the PC. Keyboards, mice and the disk your laptop runs from are never offered. A phone has to be set to file transfer first, and it charges from the laptop all the time.
+
+This needs [rzgs](https://github.com/RegplayzOg/rzgs) on a Windows PC, with "Plug its USB devices into this PC" turned on for this device. The first time, press **Allow** on that page. It adds a small rule to your laptop that lets the apps you run use USB sticks, USB disks and phones directly.
+
 ## Also in rzgc
 
 **Shared clipboard.** Text you copy on one computer can be pasted on the other. This needs rzgs or Apollo on the PC, with copied text allowed for this device.

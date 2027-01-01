@@ -46,6 +46,40 @@ runs() {
     QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy LD_BIND_NOW=1 timeout 60 "$1" --version </dev/null >/dev/null 2>&1
 }
 
+usb_rule() {
+    cat <<'EOF'
+ACTION=="remove", GOTO="rzgc_usb_end"
+SUBSYSTEM!="usb", GOTO="rzgc_usb_end"
+ENV{DEVTYPE}!="usb_device", GOTO="rzgc_usb_end"
+ATTR{removable}=="fixed", GOTO="rzgc_usb_end"
+ENV{ID_USB_INTERFACES}=="*:0301??:*", GOTO="rzgc_usb_end"
+ENV{ID_USB_INTERFACES}=="*:0806??:*", TAG+="uaccess"
+ENV{ID_USB_INTERFACES}=="*:0601??:*", TAG+="uaccess"
+ENV{ID_USB_INTERFACES}=="*:ff42??:*", TAG+="uaccess"
+ENV{ID_USB_INTERFACES}=="*:ffff00:*", ATTR{idVendor}=="04e8|0502|0bb4|0fce|1004|109b|12d1|18d1|1bbb|1ebf|22b8|22d9|2717|2a45|2a47|2a70|2ae5|2d95|2e04|339b|0421", TAG+="uaccess"
+LABEL="rzgc_usb_end"
+EOF
+}
+
+allow_usb() {
+    local file=/etc/udev/rules.d/70-rzgc-usb.rules
+    command -v udevadm >/dev/null 2>&1 || return 0
+    if [ "$(cat "$file" 2>/dev/null)" = "$(usb_rule)" ]; then return 0; fi
+    say "letting apps use USB sticks and phones, for the USB devices page"
+    if ! usb_rule | $SUDO install -D -m 644 /dev/stdin "$file"; then
+        say "could not set this up"
+        return 1
+    fi
+    $SUDO udevadm control --reload || true
+    $SUDO udevadm trigger --action=change --subsystem-match=usb --property-match=DEVTYPE=usb_device || true
+}
+
+if [ "${1:-}" = "usb" ]; then
+    allow_usb
+    say "done: unplug the USB stick or phone and plug it in again"
+    exit 0
+fi
+
 TMP=""
 cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
 trap cleanup EXIT

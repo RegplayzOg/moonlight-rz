@@ -45,6 +45,18 @@ jobs:
       - name: Lists, downloads, uploads and playing over a bad network
         run: sh tests/files/run.sh
 
+  usb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: USB devices, with a software stick on real Linux USB
+        run: sudo bash tests/usb/run.sh
+
   arch:
     runs-on: ubuntu-latest
     container: archlinux:latest
@@ -176,7 +188,7 @@ jobs:
 
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [version, drop, files, arch, appimage, windows]
+    needs: [version, drop, files, usb, arch, appimage, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v6

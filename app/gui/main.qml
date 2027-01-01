@@ -315,6 +315,15 @@ ApplicationWindow {
         if (filesShell.item && filesShell.item.holdsQuit()) {
             close.accepted = false
         }
+        else if (usbShell.item && usbShell.item.holdsQuit()) {
+            close.accepted = false
+        }
+    }
+
+    Loader {
+        id: usbShell
+        active: usbAvailable
+        source: usbAvailable ? "qrc:/gui/usb/UsbShell.qml" : ""
     }
 
     footer: Loader {

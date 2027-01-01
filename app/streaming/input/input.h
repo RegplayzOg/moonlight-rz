@@ -175,6 +175,7 @@ private:
         KeyComboTogglePointerRegionLock,
         KeyComboQuitAndExit,
         KeyComboToggleKeyboardGrab,
+        KeyComboUseUsbDevice,
         KeyComboMax
     };
 

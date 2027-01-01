@@ -134,6 +134,15 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].scanCode = SDL_SCANCODE_K;
     m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].enabled = WMUtils::isRunningDesktopEnvironment();
 
+    m_SpecialKeyCombos[KeyComboUseUsbDevice].keyCombo = KeyComboUseUsbDevice;
+    m_SpecialKeyCombos[KeyComboUseUsbDevice].keyCode = SDLK_u;
+    m_SpecialKeyCombos[KeyComboUseUsbDevice].scanCode = SDL_SCANCODE_U;
+#ifdef HAVE_USB
+    m_SpecialKeyCombos[KeyComboUseUsbDevice].enabled = true;
+#else
+    m_SpecialKeyCombos[KeyComboUseUsbDevice].enabled = false;
+#endif
+
     m_OldIgnoreDevices = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);
     m_OldIgnoreDevicesExcept = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT);
 

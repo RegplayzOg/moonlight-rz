@@ -148,6 +148,7 @@ CenteredGridView {
         property bool lit: hovered || highlighted
         property bool pinnedDown: !model.online && !model.statusUnknown && model.routeChoice !== "auto"
         property bool hasFiles: filesAvailable && model.online && model.paired
+        property bool hasUsb: usbAvailable && model.online && model.paired
         property string routeLabel: model.routeChoice === "auto" && model.activeRouteKind !== ""
                                     ? pcGrid.routeName("auto") + " · " + pcGrid.routeName(model.activeRouteKind)
                                     : pcGrid.routeName(model.routeChoice)
@@ -156,6 +157,16 @@ CenteredGridView {
 
         function openFiles() {
             stackView.push("qrc:/gui/files/FilesView.qml", {"uuid": model.uuid})
+        }
+
+        function openUsb() {
+            stackView.push("qrc:/gui/usb/UsbView.qml", {"uuid": model.uuid})
+        }
+
+        onHasUsbChanged: {
+            if (!hasUsb && usbButton.focus) {
+                pcTile.focus = true
+            }
         }
 
         onHasFilesChanged: {
@@ -192,7 +203,7 @@ CenteredGridView {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 4
             hitMargin: 6
-            width: Math.min(implicitWidth, parent.width - 8 - (useAutoButton.visible ? useAutoButton.width : filesButton.visible ? filesButton.width : 0))
+            width: Math.min(implicitWidth, parent.width - 8 - (useAutoButton.visible ? useAutoButton.width : (filesButton.visible ? filesButton.width : 0) + (usbButton.visible ? usbButton.width : 0)))
             focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
             arrow: true
             text: pcTile.routeLabel
@@ -210,9 +221,12 @@ CenteredGridView {
                 }
             }
             Keys.onRightPressed: function(event) {
-                event.accepted = pcTile.pinnedDown || pcTile.hasFiles
+                event.accepted = pcTile.pinnedDown || pcTile.hasFiles || pcTile.hasUsb
                 if (pcTile.pinnedDown) {
                     useAutoButton.forceActiveFocus(Qt.TabFocusReason)
+                }
+                else if (pcTile.hasUsb) {
+                    usbButton.forceActiveFocus(Qt.TabFocusReason)
                 }
                 else if (pcTile.hasFiles) {
                     filesButton.forceActiveFocus(Qt.TabFocusReason)
@@ -289,6 +303,36 @@ CenteredGridView {
         }
 
         PillButton {
+            id: usbButton
+            anchors.right: filesButton.visible ? filesButton.left : parent.right
+            anchors.rightMargin: filesButton.visible ? 0 : 6
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 4
+            hitMargin: 6
+            visible: pcTile.hasUsb && !pcTile.pinnedDown
+            accent: window.cText
+            focusPolicy: pcGrid.currentIndex === index ? Qt.TabFocus : Qt.NoFocus
+            text: qsTr("USB")
+            onClicked: pcTile.openUsb()
+
+            ToolTip.delay: 800
+            ToolTip.timeout: 3000
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Use a USB stick or phone on %1").arg(model.name)
+
+            Keys.onUpPressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onLeftPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onRightPressed: function(event) {
+                event.accepted = pcTile.hasFiles
+                if (pcTile.hasFiles) {
+                    filesButton.forceActiveFocus(Qt.TabFocusReason)
+                }
+            }
+            Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onDownPressed: pcGrid.moveCurrentIndexDown()
+        }
+
+        PillButton {
             id: filesButton
             anchors.right: parent.right
             anchors.rightMargin: 6
@@ -307,7 +351,7 @@ CenteredGridView {
             ToolTip.text: qsTr("See the files on %1").arg(model.name)
 
             Keys.onUpPressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
-            Keys.onLeftPressed: routePill.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onLeftPressed: (usbButton.visible ? usbButton : routePill).forceActiveFocus(Qt.TabFocusReason)
             Keys.onEscapePressed: pcTile.forceActiveFocus(Qt.TabFocusReason)
             Keys.onDownPressed: pcGrid.moveCurrentIndexDown()
         }
@@ -391,6 +435,11 @@ CenteredGridView {
                     text: qsTr("Files")
                     onTriggered: pcTile.openFiles()
                     visible: pcTile.hasFiles
+                }
+                NavigableMenuItem {
+                    text: qsTr("USB devices")
+                    onTriggered: pcTile.openUsb()
+                    visible: pcTile.hasUsb
                 }
                 NavigableMenuItem {
                     text: qsTr("View All Apps")

@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/usb">
+        <file alias="70-rzgc-usb.rules">../../app/deploy/linux/70-rzgc-usb.rules</file>
+    </qresource>
+</RCC>

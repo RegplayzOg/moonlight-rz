@@ -470,6 +470,13 @@ wayland {
     SOURCES += backend/files/filebridge.cpp
     HEADERS += backend/files/filebridge.h
     RESOURCES += files.qrc
+
+    linux:!config_SL:!disable-usb {
+        message(USB devices enabled)
+
+        include(backend/usb/usb.pri)
+        RESOURCES += usb.qrc
+    }
 }
 
 RESOURCES += \

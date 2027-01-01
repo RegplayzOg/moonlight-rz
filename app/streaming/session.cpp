@@ -21,6 +21,10 @@
 #include "backend/files/files.h"
 #endif
 
+#ifdef HAVE_USB
+#include "backend/usb/usbshares.h"
+#endif
+
 #ifdef Q_OS_WIN32
 // Scaling the icon down on Win32 looks dreadful, so render at lower res
 #define ICON_SIZE 32
@@ -36,8 +40,13 @@
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
 #define SDL_CODE_CLIPBOARD_SERVICE 106
 #define SDL_CODE_CLIPBOARD_GATE 107
+#define SDL_CODE_USB_NOTICE 108
+
+#define USB_NOTICE_MS 8000
 
 #include <openssl/rand.h>
+
+#include <mutex>
 
 #include <QCoreApplication>
 #include <QRunnable>
@@ -1761,6 +1770,95 @@ void Session::showClipboardNotice(const QString& text)
     }
 }
 
+struct UsbNoticeBox
+{
+    std::mutex lock;
+    QString text;
+};
+
+static void pushUsbNoticeEvent(int finished)
+{
+    SDL_Event event = {};
+    event.type = SDL_USEREVENT;
+    event.user.code = SDL_CODE_USB_NOTICE;
+    event.user.data1 = (void*)(intptr_t)finished;
+    SDL_PushEvent(&event);
+}
+
+static Uint32 usbNoticeTimerCallback(Uint32, void* param)
+{
+    pushUsbNoticeEvent((int)(intptr_t)param);
+    return 0;
+}
+
+void Session::startUsbNotices()
+{
+#ifdef HAVE_USB
+    QString uuid;
+    QString name;
+    {
+        QReadLocker locker(&m_Computer->lock);
+        uuid = m_Computer->uuid;
+        name = m_Computer->name;
+    }
+
+    auto box = m_UsbNoticeBox = std::make_shared<UsbNoticeBox>();
+    m_UsbNoticeConnection = connect(UsbShares::get(), &UsbShares::noticed, UsbShares::get(), [box](const QString& text) {
+        {
+            std::lock_guard<std::mutex> lock(box->lock);
+            box->text = text;
+        }
+        pushUsbNoticeEvent(0);
+    }, Qt::DirectConnection);
+    UsbShares::get()->setStream(uuid, name);
+#endif
+}
+
+void Session::stopUsbNotices()
+{
+#ifdef HAVE_USB
+    if (m_UsbNoticeBox) {
+        UsbShares::get()->setStream(QString(), QString());
+        disconnect(m_UsbNoticeConnection);
+        m_UsbNoticeBox.reset();
+    }
+#endif
+}
+
+void Session::showUsbNotice(int finished)
+{
+    if (finished != 0) {
+        if (finished == m_UsbNoticeCount && !m_UsbNotice.isEmpty() &&
+                m_UsbNotice.startsWith(m_OverlayManager.getOverlayText(Overlay::OverlayStatusUpdate))) {
+            m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, false);
+        }
+        return;
+    }
+
+    QString text;
+    if (m_UsbNoticeBox) {
+        std::lock_guard<std::mutex> lock(m_UsbNoticeBox->lock);
+        text.swap(m_UsbNoticeBox->text);
+    }
+    if (text.isEmpty() || m_MouseEmulationRefCount > 0) {
+        return;
+    }
+
+    static int noticeCounter;
+    m_UsbNoticeCount = ++noticeCounter;
+    m_UsbNotice = text.toUtf8();
+    m_OverlayManager.updateOverlayText(Overlay::OverlayStatusUpdate, m_UsbNotice.constData());
+    m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, true);
+    SDL_AddTimer(USB_NOTICE_MS, usbNoticeTimerCallback, (void*)(intptr_t)m_UsbNoticeCount);
+}
+
+void Session::useUsbDevice()
+{
+#ifdef HAVE_USB
+    UsbShares::get()->pressShortcut();
+#endif
+}
+
 class AsyncConnectionStartThread : public QThread
 {
 public:
@@ -2121,6 +2219,7 @@ void Session::exec()
 
     m_InputHandler->setWindow(m_Window);
     startClipboardSync();
+    startUsbNotices();
 
     QSvgRenderer svgIconRenderer(QString(":/res/moonlight.svg"));
     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
@@ -2289,6 +2388,9 @@ void Session::exec()
                 if (m_ClipboardSync != nullptr && (intptr_t)event.user.data1 == m_ClipboardSession) {
                     m_ClipboardSync->gateEvent();
                 }
+                break;
+            case SDL_CODE_USB_NOTICE:
+                showUsbNotice((int)(intptr_t)event.user.data1);
                 break;
             default:
                 SDL_assert(false);
@@ -2585,6 +2687,8 @@ DispatchDeferredCleanup:
     if (QGuiApplication::platformName() == "eglfs") {
         QGuiApplication::restoreOverrideCursor();
     }
+
+    stopUsbNotices();
 
     if (m_ClipboardSync != nullptr) {
         m_ClipboardSync->stop(m_UnexpectedTermination);
