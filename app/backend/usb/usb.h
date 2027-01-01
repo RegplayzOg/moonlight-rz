@@ -21,6 +21,8 @@ public:
     QStringList onPcs() const;
 
     Q_INVOKABLE void giveAllBack(bool force);
+    Q_INVOKABLE QStringList heldBy(const QString &uuid) const;
+    Q_INVOKABLE void giveBackFrom(const QString &uuid);
     Q_INVOKABLE QString stuck() const;
 
 signals:

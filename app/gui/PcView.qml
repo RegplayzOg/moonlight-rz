@@ -159,6 +159,15 @@ CenteredGridView {
             stackView.push("qrc:/gui/files/FilesView.qml", {"uuid": model.uuid})
         }
 
+        function askDelete() {
+            if (usbShell.item && usbShell.item.holdsPc(model.uuid, model.name)) {
+                return
+            }
+            deletePcDialog.pcIndex = index
+            deletePcDialog.pcName = model.name
+            deletePcDialog.open()
+        }
+
         function openUsb() {
             stackView.push("qrc:/gui/usb/UsbView.qml", {"uuid": model.uuid})
         }
@@ -474,9 +483,7 @@ CenteredGridView {
                 NavigableMenuItem {
                     text: qsTr("Delete PC")
                     onTriggered: {
-                        deletePcDialog.pcIndex = index
-                        deletePcDialog.pcName = model.name
-                        deletePcDialog.open()
+                        pcTile.askDelete()
                     }
                 }
                 NavigableMenuItem {
@@ -543,9 +550,7 @@ CenteredGridView {
         }
 
         Keys.onDeletePressed: {
-            deletePcDialog.pcIndex = index
-            deletePcDialog.pcName = model.name
-            deletePcDialog.open()
+            pcTile.askDelete()
         }
     }
 

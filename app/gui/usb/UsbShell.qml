@@ -34,6 +34,21 @@ Item {
         return true
     }
 
+    function holdsPc(uuid, name) {
+        var held = Usb.heldBy(uuid)
+        if (held.length === 0) {
+            return false
+        }
+        keepDialog.ask({
+            heading: held.length === 1 ? qsTr("%1 is still on %2").arg(held[0]).arg(name) : qsTr("USB devices are still on %1").arg(name),
+            body: qsTr("Give it back first, so no files are lost. Then delete the PC."),
+            yes: qsTr("Give back"),
+            no: qsTr("Cancel"),
+            onYes: function() { Usb.giveBackFrom(uuid) }
+        })
+        return true
+    }
+
     function leave() {
         leaving = true
         Usb.giveAllBack(false)
@@ -80,6 +95,10 @@ Item {
 
     AskDialog {
         id: quitDialog
+    }
+
+    AskDialog {
+        id: keepDialog
     }
 
     AskDialog {

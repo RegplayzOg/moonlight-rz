@@ -60,6 +60,33 @@ void Usb::giveAllBack(bool force)
     }
 }
 
+static bool holds(const UsbShares::Device &device, const QString &uuid)
+{
+    return device.shared && device.uuid == uuid && (device.view.phase == UsbShare::Ready || device.view.phase == UsbShare::Ejecting);
+}
+
+QStringList Usb::heldBy(const QString &uuid) const
+{
+    QStringList names;
+    const QList<UsbShares::Device> devices = UsbShares::get()->devices();
+    for (const UsbShares::Device &device : devices) {
+        if (holds(device, uuid)) {
+            names << QString::fromStdString(device.found.name);
+        }
+    }
+    return names;
+}
+
+void Usb::giveBackFrom(const QString &uuid)
+{
+    const QList<UsbShares::Device> devices = UsbShares::get()->devices();
+    for (const UsbShares::Device &device : devices) {
+        if (holds(device, uuid)) {
+            UsbShares::get()->giveBack(QString::fromStdString(device.found.port), false);
+        }
+    }
+}
+
 QString Usb::stuck() const
 {
     const QList<UsbShares::Device> devices = UsbShares::get()->devices();
