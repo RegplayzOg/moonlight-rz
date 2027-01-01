@@ -27,6 +27,7 @@ packages() {
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
     apt-get install -y -qq g++ make pkg-config libssl-dev openssl python3 iproute2 iputils-ping e2fsprogs udisks2 qt6-base-dev >/dev/null
+    apt-get install -y -qq gnu-coreutils >/dev/null 2>&1 || true
     apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null || echo "no extra modules for $(uname -r)"
 }
 

@@ -121,6 +121,13 @@ compare() {
     [ "$(timeout 120 dd if="/dev/$1" bs=1M count="${2:-96}" iflag=direct status=none | sum)" = "$(dd if="$work/image" bs=1M count="${2:-96}" status=none | sum)" ]
 }
 
+if command -v gnudd >/dev/null 2>&1; then
+    mkdir -p "$work/bin"
+    ln -s "$(command -v gnudd)" "$work/bin/dd"
+    PATH=$work/bin:$PATH
+    hash -r
+fi
+note "$(dd --version 2>&1 | head -n 1)"
 mkdir -p "$work/control" "$work/disk"
 : > "$work/stick.log"; : > "$work/export.log"; : > "$work/exports.log"
 echo "$MARK" > /dev/kmsg
@@ -206,7 +213,8 @@ files() {
     return $good
 }
 
-bad_read() { ! timeout 30 dd if="/dev/$far_disk" of=/dev/null bs=4k skip=5000 count=1 iflag=direct status=none 2>/dev/null; }
+one_read() { timeout 30 dd if="/dev/$far_disk" of=/dev/null bs=4k skip="$1" count=1 iflag=direct status=none; }
+bad_read() { one_read 4990 && ! one_read 5000 2>/dev/null && one_read 5010; }
 cancel() { "$build/export" cancel "$(node_of "$second")" "$work/control/hang"; }
 
 report() {
