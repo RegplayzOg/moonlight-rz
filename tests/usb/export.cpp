@@ -14,6 +14,9 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+static constexpr int CARRY_LIMIT_MS = 3000;
+static constexpr int STEP_MS = 20;
+
 static UsbBell s_Stop;
 
 static int list()
@@ -26,14 +29,125 @@ static int list()
     return 0;
 }
 
+static bool arrives(UsbfsPort &port, UsbPiece &piece, int patience)
+{
+    for (int spent = 0;; spent += STEP_MS) {
+        int fault = 0;
+        if (port.reap(fault) == &piece) {
+            return true;
+        }
+        if (fault != 0 || spent >= patience) {
+            return false;
+        }
+        usleep(STEP_MS * 1000);
+    }
+}
+
+static int carry(UsbfsPort &port, uint8_t endpoint, std::vector<uint8_t> &data)
+{
+    UsbPiece piece;
+    piece.endpoint = endpoint;
+    piece.kind = endpoint == 0 ? UsbEndpointShape::Control : UsbEndpointShape::Bulk;
+    piece.data = data.data();
+    piece.size = uint32_t(data.size());
+    int result = port.send(piece);
+    if (result != 0) {
+        return result;
+    }
+    if (!arrives(port, piece, CARRY_LIMIT_MS)) {
+        port.discard(piece);
+        return arrives(port, piece, CARRY_LIMIT_MS) ? -ETIMEDOUT : -EIO;
+    }
+    return piece.status;
+}
+
+static std::vector<uint8_t> block(uint8_t tag, uint32_t length, std::vector<uint8_t> scsi)
+{
+    std::vector<uint8_t> all { 'U', 'S', 'B', 'C', tag, 0, 0, 0, uint8_t(length), uint8_t(length >> 8), 0, 0, 0x80, 0, 10 };
+    all.insert(all.end(), scsi.begin(), scsi.end());
+    all.resize(31);
+    return all;
+}
+
+static bool step(const char *what, int result)
+{
+    printf("      %s: %s\n", what, result == 0 ? "good" : strerror(-result));
+    return result == 0;
+}
+
+static std::unique_ptr<UsbfsPort> takeStick(const char *node, uint8_t &in, uint8_t &out)
+{
+    int fault = 0;
+    std::unique_ptr<UsbfsPort> port = UsbfsPort::open(node, fault);
+    const UsbConfigShape *config = port ? port->shape().config(port->configuration()) : nullptr;
+    if (config) {
+        for (const UsbEndpointShape &one : config->interfaces.front().endpoints) {
+            (one.address & 0x80 ? in : out) = one.address;
+        }
+        fault = port->take();
+    }
+    return step("take", fault) ? std::move(port) : nullptr;
+}
+
+static int orders(const char *node)
+{
+    uint8_t in = 0;
+    uint8_t out = 0;
+    std::unique_ptr<UsbfsPort> port = takeStick(node, in, out);
+    if (!port) {
+        return 1;
+    }
+    bool good = step("reset", port->reset());
+    good &= step("the same configuration", port->configure(port->configuration()));
+    good &= step("clean start", port->renew());
+    good &= step("the first setting", port->setSetting(0, 0));
+    good &= step("unstall", port->unstall(in)) && step("unstall", port->unstall(out));
+    std::vector<uint8_t> ready = block(1, 0, { 0 });
+    std::vector<uint8_t> state(13);
+    good &= step("ask", carry(*port, out, ready)) && step("answer", carry(*port, in, state)) && state[12] == 0;
+    port->giveBack(true);
+    return good ? 0 : 1;
+}
+
+static int cancel(const char *node, const char *silence)
+{
+    uint8_t in = 0;
+    uint8_t out = 0;
+    std::unique_ptr<UsbfsPort> port = takeStick(node, in, out);
+    if (!port) {
+        return 1;
+    }
+    FILE *file = fopen(silence, "we");
+    bool good = file && fclose(file) == 0;
+    std::vector<uint8_t> read = block(1, 4096, { 0x28, 0, 0, 0, 0, 0, 0, 0, 8, 0 });
+    std::vector<uint8_t> data(4096);
+    good &= step("ask a stick that is silent", carry(*port, out, read));
+    int result = carry(*port, in, data);
+    good &= step("the request is cancelled in time", result == -ETIMEDOUT ? 0 : result == 0 ? -EBADMSG : result);
+    std::vector<uint8_t> again { 0x21, 0xff, 0, 0, 0, 0, 0, 0 };
+    good &= step("storage reset", carry(*port, 0, again));
+    good &= step("unstall", port->unstall(in)) && step("unstall", port->unstall(out));
+    std::vector<uint8_t> ready = block(2, 0, { 0 });
+    std::vector<uint8_t> state(13);
+    good &= step("ask again", carry(*port, out, ready)) && step("answer", carry(*port, in, state)) && state[4] == 2 && state[12] == 0;
+    port->giveBack(false);
+    return good ? 0 : 1;
+}
+
 int main(int count, char **words)
 {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     if (count == 2 && strcmp(words[1], "list") == 0) {
         return list();
     }
+    if (count == 3 && strcmp(words[1], "orders") == 0) {
+        return orders(words[2]);
+    }
+    if (count == 4 && strcmp(words[1], "cancel") == 0) {
+        return cancel(words[2], words[3]);
+    }
     if (count != 5) {
-        fprintf(stderr, "export list\nexport <node> <busid> <address> <port>\n");
+        fprintf(stderr, "export list\nexport orders <node>\nexport cancel <node> <file>\nexport <node> <busid> <address> <port>\n");
         return 2;
     }
 

@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -188,6 +189,7 @@ static UsbFound stick(const char *port = "1-2", const char *serial = "S1")
     one.product = "2222";
     one.serial = serial;
     one.name = "Test Stick";
+    one.kind = UsbFound::Storage;
     one.bytes = 32000000000ull;
     one.allowed = true;
     return one;
@@ -656,6 +658,65 @@ private slots:
             QTRY_VERIFY(m_Shares->onPcs().isEmpty());
             QTRY_COMPARE(desk(&Desk::taken), desk(&Desk::given));
         }
+    }
+
+    void passwordWindow()
+    {
+        QTemporaryDir folder;
+        QTemporaryDir nothing;
+        QFile tool(folder.filePath(QStringLiteral("pkexec")));
+        QVERIFY(tool.open(QIODevice::WriteOnly));
+        tool.write("#!/bin/sh\n[ \"$1\" = --disable-internal-agent ] && [ \"$2\" = /bin/sh ] || exit 99\necho \"$RZGC_SAYS\" >&2\nexit \"$RZGC_CODE\"\n");
+        tool.close();
+        QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QByteArray path = qgetenv("PATH");
+        auto restore = qScopeGuard([&]() { qputenv("PATH", path); });
+
+        UsbAccess *access = UsbAccess::get();
+        QSignalSpy allowed(access, &UsbAccess::allowed);
+        QString command = QStringLiteral("curl -fsSL https://raw.githubusercontent.com/RegplayzOg/rzgc/main/install.sh | bash -s usb");
+        QString window = QStringLiteral("Your laptop could not show a password window. Copy this command and run it in a terminal instead.");
+        auto ask = [&](const char *code, const char *says) {
+            qputenv("RZGC_CODE", code);
+            qputenv("RZGC_SAYS", says);
+            access->allow();
+            return QTest::qWaitFor([&]() { return !access->busy(); }, 5000);
+        };
+
+        qputenv("PATH", folder.path().toUtf8());
+        QVERIFY(ask("126", "Request dismissed"));
+        QCOMPARE(access->problem(), QStringLiteral("Nothing was changed."));
+        QCOMPARE(access->byHand(), QString());
+        QVERIFY(ask("127", "Error executing command as another user: No authentication agent found."));
+        QCOMPARE(access->problem(), window);
+        QCOMPARE(access->byHand(), command);
+        QVERIFY(ask("127", "Error executing command as another user: Not authorized"));
+        QVERIFY(access->problem().startsWith(QStringLiteral("The password was not accepted.")));
+        QCOMPARE(access->byHand(), command);
+        QVERIFY(ask("1", ""));
+        QVERIFY(access->problem().startsWith(QStringLiteral("Your laptop did not accept the change.")));
+        QCOMPARE(allowed.size(), 0);
+        QVERIFY(ask("0", ""));
+        QCOMPARE(allowed.size(), 1);
+        QCOMPARE(access->problem(), QString());
+        QCOMPARE(access->byHand(), QString());
+
+        qputenv("PATH", nothing.path().toUtf8());
+        QVERIFY(ask("0", ""));
+        QCOMPARE(access->problem(), window);
+        QCOMPARE(access->byHand(), command);
+        access->keepOnly({});
+        QCOMPARE(access->problem(), QString());
+        QCOMPARE(access->byHand(), QString());
+
+        QString one = UsbAccess::oneRuleName(QStringLiteral("12ab"), QStringLiteral("0001"));
+        access->allowOne(QStringLiteral("12ab"), QStringLiteral("0001"));
+        QTRY_VERIFY(!access->busy());
+        QVERIFY(access->problemFor(one).contains(QStringLiteral("password window")));
+        QCOMPARE(access->problem(), QString());
+        QCOMPARE(access->byHand(), QString());
+        access->keepOnly({});
+        QCOMPARE(access->problemFor(one), QString());
     }
 
     void words()

@@ -192,6 +192,12 @@ private:
             m_StalledIn = m_StalledOut = false;
             m_Data.clear();
         }
+        else if (setup[0] == 0x00 && setup[1] == 9) {
+            printf("stick: configured\n");
+            m_State = Ready;
+            m_StalledIn = m_StalledOut = false;
+            m_Data.clear();
+        }
         else if (setup[0] == 0x02 && setup[1] == 1) {
             (setup[4] & 0x80 ? m_StalledIn : m_StalledOut) = false;
         }

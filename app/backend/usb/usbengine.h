@@ -114,6 +114,8 @@ private:
     void pumpLane(Lane &lane);
     int launch(Job &job);
     void special(Job &job);
+    int choose(int configuration);
+    int clean(int result);
     bool reap();
     void land(Job &job, int32_t status, uint32_t actual);
     void finish(Job &job, int32_t status);

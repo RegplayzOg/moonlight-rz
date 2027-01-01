@@ -34,7 +34,7 @@ FocusScope {
             return
         }
         if (accessCard.visible) {
-            allowButton.forceActiveFocus(Qt.TabFocusReason)
+            (copyButton.visible ? copyButton : allowButton).forceActiveFocus(Qt.TabFocusReason)
             return
         }
         for (var i = 0; i < rows.count; i++) {
@@ -103,7 +103,6 @@ FocusScope {
         body: desk.stateText
         action: qsTr("Try again")
         onActed: desk.retry()
-        onVisibleChanged: if (usbView.activeFocus) settleLater.restart()
     }
 
     Notice {
@@ -118,7 +117,17 @@ FocusScope {
     Timer {
         id: settleLater
         interval: 0
-        onTriggered: usbView.settle()
+        onTriggered: {
+            var item = window.activeFocusItem
+            if (usbView.activeFocus && (!item || !item.visible || !usbView.holds(item))) {
+                usbView.settle()
+            }
+        }
+    }
+
+    Connections {
+        target: desk
+        function onChanged() { settleLater.restart() }
     }
 
     Flickable {
@@ -194,13 +203,80 @@ FocusScope {
                         wrapMode: Text.Wrap
                     }
 
-                    ActionButton {
-                        id: allowButton
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 6
+                        Layout.preferredHeight: commandText.height + 24
+                        visible: commandText.text !== ""
+                        radius: 12
+                        color: window.cBase
+
+                        TextEdit {
+                            id: commandText
+                            x: 14
+                            y: 12
+                            width: parent.width - 28
+                            text: Usb.access.byHand
+                            textFormat: TextEdit.PlainText
+                            readOnly: true
+                            activeFocusOnPress: true
+                            selectByMouse: true
+                            selectByKeyboard: true
+                            wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+                            font.family: "monospace"
+                            font.pixelSize: 13
+                            color: window.cText
+                            selectionColor: "#5c5c5c"
+                            selectedTextColor: window.cText
+                            Accessible.name: qsTr("Command to run in a terminal")
+                            Keys.onTabPressed: copyButton.forceActiveFocus(Qt.TabFocusReason)
+
+                            HoverHandler { cursorShape: Qt.IBeamCursor }
+                        }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
                         Layout.topMargin: 8
-                        primary: true
-                        opacity: Usb.access.asking ? 0.4 : 1
-                        text: Usb.access.asking ? qsTr("Waiting for your password...") : qsTr("Allow")
-                        onClicked: Usb.access.allow()
+                        spacing: 10
+
+                        ActionButton {
+                            id: copyButton
+                            visible: commandText.text !== ""
+                            primary: true
+                            text: copiedTimer.running ? qsTr("Copied") : qsTr("Copy command")
+                            onClicked: {
+                                commandText.selectAll()
+                                commandText.copy()
+                                commandText.deselect()
+                                copiedTimer.restart()
+                            }
+                            onVisibleChanged: {
+                                if (visible && allowButton.activeFocus) {
+                                    forceActiveFocus(Qt.TabFocusReason)
+                                    revealLater.restart()
+                                }
+                            }
+                        }
+
+                        ActionButton {
+                            id: allowButton
+                            primary: !copyButton.visible
+                            opacity: Usb.access.busy ? 0.4 : 1
+                            text: Usb.access.asking ? qsTr("Waiting for your password...") : copyButton.visible ? qsTr("Try again") : qsTr("Allow")
+                            onClicked: Usb.access.allow()
+                        }
+                    }
+
+                    Timer {
+                        id: copiedTimer
+                        interval: 2000
+                    }
+
+                    Timer {
+                        id: revealLater
+                        interval: 50
+                        onTriggered: if (copyButton.activeFocus) usbView.reveal(copyButton)
                     }
                 }
             }

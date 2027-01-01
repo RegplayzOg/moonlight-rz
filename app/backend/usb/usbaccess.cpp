@@ -3,10 +3,12 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QRegularExpression>
+#include <QTimer>
 
 static const QString PROGRAM = QStringLiteral("pkexec");
 static constexpr int DISMISSED = 126;
-static constexpr int NO_AGENT = 127;
+static constexpr int NOT_RUN = 127;
+static constexpr int TAKES_EFFECT_MS = 4000;
 
 static const char SCRIPT[] =
     "set -eu\n"
@@ -29,25 +31,26 @@ UsbAccess *UsbAccess::get()
 UsbAccess::UsbAccess(QObject *parent)
     : QObject(parent)
 {
-    m_Tool.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    m_Tool.setStandardInputFile(QProcess::nullDevice());
+    m_Tool.setStandardOutputFile(QProcess::nullDevice());
     connect(&m_Tool, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        if (status == QProcess::NormalExit && code == 0) {
-            finish({});
-            emit allowed();
+        QByteArray said = m_Tool.readAllStandardError().trimmed();
+        if (!said.isEmpty()) {
+            qWarning("USB access: %s", said.constData());
         }
-        else if (code == DISMISSED) {
-            finish(tr("Nothing was changed."));
+        if (status != QProcess::NormalExit) {
+            finish(Broken);
         }
-        else if (code == NO_AGENT) {
-            finish(tr("Your laptop could not ask for the password. Run the rzgc installer once more, it sets this up too."));
+        else if (code == NOT_RUN) {
+            finish(said.contains("Not authorized") ? Refused : NoWindow);
         }
         else {
-            finish(tr("The laptop did not accept the change. Run the rzgc installer once more, it sets this up too."));
+            finish(code == 0 ? Done : code == DISMISSED ? Dismissed : Broken);
         }
     });
     connect(&m_Tool, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
-            finish(tr("Your laptop cannot ask for the password here. Run the rzgc installer once more, it sets this up too."));
+            finish(NoWindow);
         }
     });
 }
@@ -57,9 +60,37 @@ UsbAccess::~UsbAccess()
     m_Tool.disconnect(this);
 }
 
-bool UsbAccess::asking() const
+bool UsbAccess::busy() const
 {
     return m_Tool.state() != QProcess::NotRunning;
+}
+
+bool UsbAccess::askingFor(const QString &name) const
+{
+    return busy() && m_Name == name;
+}
+
+QString UsbAccess::byHand() const
+{
+    return m_ByHand ? QStringLiteral("curl -fsSL https://raw.githubusercontent.com/RegplayzOg/rzgc/main/install.sh | bash -s usb") : QString();
+}
+
+void UsbAccess::keepOnly(const QSet<QString> &names)
+{
+    bool different = m_ByHand && !names.contains(ruleName());
+    m_ByHand &= !different;
+    for (auto one = m_Problems.begin(); one != m_Problems.end();) {
+        if (names.contains(one.key())) {
+            ++one;
+        }
+        else {
+            one = m_Problems.erase(one);
+            different = true;
+        }
+    }
+    if (different) {
+        emit changed();
+    }
 }
 
 QString UsbAccess::ruleName()
@@ -107,16 +138,54 @@ void UsbAccess::allowOne(const QString &vendor, const QString &product)
 
 void UsbAccess::run(const QString &name, const QString &text)
 {
-    if (asking() || name.isEmpty() || text.isEmpty()) {
+    if (busy() || name.isEmpty() || text.isEmpty()) {
         return;
     }
-    m_Problem.clear();
-    m_Tool.start(PROGRAM, command(name, text), QIODevice::NotOpen);
+    m_Name = name;
+    m_Problems.remove(name);
+    m_Tool.start(PROGRAM, QStringList { QStringLiteral("--disable-internal-agent") } + command(name, text), QIODevice::ReadOnly);
     emit changed();
 }
 
-void UsbAccess::finish(const QString &problem)
+void UsbAccess::finish(Outcome outcome)
 {
-    m_Problem = problem;
+    bool general = m_Name == ruleName();
+    if (outcome != Done) {
+        m_Problems[m_Name] = words(outcome, general);
+    }
+    if (general && outcome != Dismissed) {
+        m_ByHand = outcome != Done;
+    }
     emit changed();
+    if (outcome == Done) {
+        emit allowed();
+        QTimer::singleShot(TAKES_EFFECT_MS, this, [this, name = m_Name]() {
+            if (!busy() && !m_Problems.contains(name)) {
+                m_Problems[name] = words(StillLocked, name == ruleName());
+                emit changed();
+            }
+        });
+    }
+}
+
+QString UsbAccess::words(Outcome outcome, bool general)
+{
+    switch (outcome) {
+    case Done:
+        return {};
+    case Dismissed:
+        return tr("Nothing was changed.");
+    case NoWindow:
+        return general ? tr("Your laptop could not show a password window. Copy this command and run it in a terminal instead.")
+                       : tr("This needs a password window, and your laptop could not show one. Start a polkit agent, the program that shows it, then try again.");
+    case Refused:
+        return general ? tr("The password was not accepted. Try again, or copy this command and run it in a terminal instead.")
+                       : tr("The password was not accepted. Try again.");
+    case Broken:
+        return general ? tr("Your laptop did not accept the change. Copy this command and run it in a terminal to see why.")
+                       : tr("Your laptop did not accept the change.");
+    case StillLocked:
+        return tr("The change is in place, but not used yet. Unplug the device and plug it in again.");
+    }
+    return {};
 }

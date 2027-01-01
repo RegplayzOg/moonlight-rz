@@ -156,6 +156,9 @@ UsbEngine::End UsbEngine::run()
     }
     close(poller);
     calm();
+    if ((end == PeerLeft || end == PeerWrong) && m_Port.used() && settled() && !m_Stop.rung()) {
+        clean(m_Port.renew());
+    }
     return end;
 }
 
@@ -493,6 +496,9 @@ int UsbEngine::launch(Job &job)
 
         int result = m_Port.send(piece);
         if (result == 0) {
+            if (!control || !(job.setup[0] & 0x80)) {
+                m_Port.setUsed(true);
+            }
             job.flying = true;
             lane(job).flying++;
             m_Flying++;
@@ -519,18 +525,40 @@ void UsbEngine::special(Job &job)
     uint16_t value = little16(job.setup + 2);
     uint16_t index = little16(job.setup + 4);
     if (job.setup[0] == 0x23) {
-        result = m_Port.reset();
+        result = clean(m_Port.reset());
     }
     else if (job.setup[1] == SET_CONFIGURATION) {
-        result = (value & 0xff) == 0 ? 0 : m_Port.configure(value & 0xff);
+        result = choose(value & 0xff);
     }
     else if (job.setup[1] == SET_INTERFACE) {
         result = m_Port.setSetting(uint8_t(index), uint8_t(value));
+        if (uint8_t(value) != 0) {
+            m_Port.setUsed(true);
+        }
     }
     else if (job.setup[1] == CLEAR_FEATURE) {
         result = m_Port.unstall(uint8_t(index));
     }
     finish(job, result);
+}
+
+int UsbEngine::choose(int configuration)
+{
+    if (configuration == 0) {
+        return 0;
+    }
+    if (configuration != m_Port.configuration()) {
+        return clean(m_Port.configure(configuration));
+    }
+    return m_Port.used() ? clean(m_Port.renew()) : 0;
+}
+
+int UsbEngine::clean(int result)
+{
+    if (result == 0) {
+        m_Port.setUsed(false);
+    }
+    return result;
 }
 
 bool UsbEngine::reap()

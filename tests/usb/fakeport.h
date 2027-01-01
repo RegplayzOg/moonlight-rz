@@ -12,6 +12,7 @@
 #include <mutex>
 #include <string>
 #include <sys/epoll.h>
+#include <utility>
 #include <vector>
 
 struct FakeDevice
@@ -31,6 +32,12 @@ struct FakeDevice
     bool hold = false;
     bool stubborn = false;
     bool gone = false;
+
+    std::vector<std::string> said()
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        return std::exchange(calls, {});
+    }
 
     void leave()
     {
@@ -173,6 +180,7 @@ public:
     int setSetting(uint8_t interface, uint8_t setting) override { return note("setting " + std::to_string(interface) + ' ' + std::to_string(setting)); }
     int unstall(uint8_t endpoint) override { return note("unstall " + std::to_string(endpoint)); }
     int reset() override { return note("reset"); }
+    int renew() override { return note("renew"); }
 
 private:
     int note(const std::string &call)

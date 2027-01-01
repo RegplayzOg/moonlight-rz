@@ -37,6 +37,7 @@ struct UsbConfigShape
     std::vector<uint8_t> numbers() const;
     const UsbEndpointShape *endpoint(uint8_t address) const;
     bool isochronous() const;
+    bool storage() const;
 };
 
 struct UsbShape

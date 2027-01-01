@@ -20,6 +20,7 @@ UsbDesk::UsbDesk(QObject *parent)
 {
     connect(UsbShares::get(), &UsbShares::changed, this, &UsbDesk::refresh, Qt::QueuedConnection);
     connect(FileLinks::get(), &FileLinks::changed, this, &UsbDesk::refresh, Qt::QueuedConnection);
+    connect(UsbAccess::get(), &UsbAccess::changed, this, &UsbDesk::refresh, Qt::QueuedConnection);
     refresh();
 }
 
@@ -174,6 +175,27 @@ UsbDesk::Row UsbDesk::describe(const UsbShares::Device &device, const QString &u
     return row;
 }
 
+static QString accessName(const UsbFound &found)
+{
+    return UsbAccess::oneRuleName(QString::fromStdString(found.vendor), QString::fromStdString(found.product));
+}
+
+static void addAccess(UsbDesk::Row &row, const QString &name)
+{
+    UsbAccess *access = UsbAccess::get();
+    if (access->busy()) {
+        row.action.clear();
+    }
+    if (access->askingFor(name)) {
+        row.state = UsbDesk::tr("Waiting for your password...");
+        row.busy = true;
+    }
+    else if (!access->problemFor(name).isEmpty()) {
+        row.problem = access->problemFor(name);
+        row.hint.clear();
+    }
+}
+
 void UsbDesk::refresh()
 {
     UsbShares *shares = UsbShares::get();
@@ -181,6 +203,7 @@ void UsbDesk::refresh()
     UsbShares::Pc pc = shares->pc(m_Uuid);
     QString name = pcName();
     QVector<Row> rows;
+    QSet<QString> locked;
     m_Found.clear();
     m_Others = 0;
     m_NeedsAccess = false;
@@ -191,6 +214,9 @@ void UsbDesk::refresh()
         bool other = device.found.kind == UsbFound::Other;
         m_Others += other ? 1 : 0;
         m_AnyHere |= device.shared;
+        if (other && !device.found.allowed && !device.shared) {
+            locked.insert(accessName(device.found));
+        }
         m_NeedsAccess |= !other && !device.found.allowed && !device.shared;
         if (other && !m_ShowOthers && !device.shared) {
             continue;
@@ -198,7 +224,14 @@ void UsbDesk::refresh()
         QString otherPc = device.shared ? FileLinks::get()->link(device.uuid).name : QString();
         rows << describe(device, m_Uuid, name, otherPc.isEmpty() ? tr("another PC") : otherPc, shares->always(m_Uuid, device.key));
         m_Found.insert(rows.last().port, device.found);
+        if (rows.last().action == QLatin1String("allow")) {
+            addAccess(rows.last(), accessName(device.found));
+        }
     }
+    if (m_NeedsAccess) {
+        locked.insert(UsbAccess::ruleName());
+    }
+    UsbAccess::get()->keepOnly(locked);
     arrange(rows);
     emit changed();
 }

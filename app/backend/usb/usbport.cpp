@@ -353,3 +353,9 @@ int UsbfsPort::reset()
     int taken = take();
     return result < 0 ? result : taken;
 }
+
+int UsbfsPort::renew()
+{
+    const UsbConfigShape *config = m_Shape.config(m_Configuration);
+    return config && config->storage() ? reset() : configure(m_Configuration);
+}

@@ -32,6 +32,8 @@ static void check(bool good, const char *what, int line)
 }
 
 #define CHECK(what) check((what), #what, __LINE__)
+#define ANSWER(one, number, status) expect((one), (number), (status), __LINE__)
+#define CALLS(rig, ...) called((rig).device.said(), { __VA_ARGS__ }, __LINE__)
 
 static long long since(Clock::time_point then)
 {
@@ -81,6 +83,25 @@ struct Answer
     uint32_t packets = 0;
     uint32_t errors = 0;
 };
+
+static void expect(const Answer &one, uint32_t number, int32_t status, int line)
+{
+    bool good = one.number == number && one.status == status;
+    check(good, "the answer", line);
+    if (!good) {
+        printf("      got number %u, status %d, not number %u, status %d\n", one.number, one.status, number, status);
+    }
+}
+
+static void called(const std::vector<std::string> &calls, const std::vector<std::string> &wanted, int line)
+{
+    check(calls == wanted, "the calls to the device", line);
+    if (calls != wanted) {
+        for (const std::string &one : calls) {
+            printf("      called: %s\n", one.c_str());
+        }
+    }
+}
 
 class Rig
 {
@@ -284,6 +305,11 @@ static void wire()
     CHECK(memcmp(head, expected, sizeof(expected)) == 0);
     writeUnlinkAnswer(head, 9, -ECONNRESET);
     CHECK(read32(head) == 4 && read32(head + 4) == 9 && int32_t(read32(head + 20)) == -104);
+
+    std::vector<uint8_t> bytes = FakePort::descriptors();
+    CHECK(!UsbShape::read(bytes.data(), bytes.size()).config(1)->storage());
+    bytes[18 + 9 + 5] = 8;
+    CHECK(UsbShape::read(bytes.data(), bytes.size()).config(1)->storage());
     CHECK(UsbTls::escape("My stick/+\xc3\xa9") == "My%20stick%2F%2B%C3%A9");
 }
 
@@ -429,11 +455,17 @@ static void orders()
     rig.tell({ 1, 2, 3 });
     rig.tell(submit(7, false, 0, 5, 0, { 0x40, 1, 0, 0, 0, 0, 3, 0 }));
     rig.tell({ 1, 2, 3, 4, 5 });
-    for (uint32_t number = 2; number <= 7; number++) {
-        one = rig.answer();
-        CHECK(one.number == number);
-        CHECK(one.status == (number == 7 ? -EINVAL : 0));
+    for (uint32_t number = 2; number <= 5; number++) {
+        ANSWER(rig.answer(), number, 0);
     }
+    Answer sent = rig.answer();
+    Answer wrong = rig.answer();
+    if (sent.number == 7) {
+        std::swap(sent, wrong);
+    }
+    ANSWER(sent, 6, 0);
+    ANSWER(wrong, 7, -EINVAL);
+    CHECK(rig.device.sent.size() == 2);
 
     s_Part = "refused";
     rig.tell(submit(10, true, 9, 100));
@@ -458,8 +490,75 @@ static void orders()
     rig.tell(submit(14, false, 2, 70 * 1024 * 1024));
     CHECK(rig.finish());
     CHECK(rig.end == UsbEngine::PeerWrong && rig.settled);
-    std::vector<std::string> calls { "configure 1", "setting 1 2", "reset" };
-    CHECK(rig.device.calls == calls);
+    CALLS(rig, "setting 1 2", "reset", "renew");
+}
+
+static void configurations()
+{
+    s_Part = "configuration";
+    Rig rig;
+    rig.start();
+    uint32_t number = 0;
+    auto order = [&](uint8_t type, uint8_t request, uint8_t value) {
+        rig.tell(submit(++number, type & 0x80, 0, type & 0x80 ? 18 : 0, 0, { type, request, value, uint8_t(type & 0x80 ? 1 : 0), 0, 0, uint8_t(type & 0x80 ? 18 : 0), 0 }));
+        std::vector<uint8_t> got;
+        ANSWER(rig.answer(&got), number, 0);
+    };
+    auto carry = [&](bool in) {
+        rig.tell(submit(++number, in, in ? 1 : 2, 512));
+        if (!in) {
+            rig.tell(std::vector<uint8_t>(512));
+        }
+        std::vector<uint8_t> got;
+        ANSWER(rig.answer(in ? &got : nullptr), number, 0);
+    };
+    order(0x80, 6, 0);
+    order(0x00, 9, 1);
+    order(0x00, 9, 1);
+    CALLS(rig);
+    order(0x00, 9, 2);
+    CALLS(rig, "configure 2");
+    for (bool in : { false, true }) {
+        carry(in);
+        order(0x00, 9, 1);
+        CALLS(rig, "renew");
+        order(0x00, 9, 1);
+        CALLS(rig);
+    }
+    order(0x01, 11, 0);
+    order(0x00, 9, 1);
+    CALLS(rig, "setting 0 0");
+    order(0x01, 11, 1);
+    order(0x00, 9, 1);
+    CALLS(rig, "setting 0 1", "renew");
+    carry(false);
+    order(0x23, 3, 4);
+    order(0x00, 9, 1);
+    CALLS(rig, "reset");
+    carry(false);
+    order(0x00, 9, 0);
+    CALLS(rig);
+
+    s_Part = "clean for the next connection";
+    rig.hangUp();
+    CHECK(rig.finish());
+    CHECK(rig.end == UsbEngine::PeerLeft);
+    CALLS(rig, "renew");
+    for (bool stopped : { false, true }) {
+        Rig other;
+        other.start();
+        if (stopped) {
+            other.tell(submit(1, true, 1, 512));
+            std::vector<uint8_t> got;
+            ANSWER(other.answer(&got), 1, 0);
+            other.stop.ring();
+        }
+        else {
+            other.hangUp();
+        }
+        CHECK(other.finish());
+        CALLS(other);
+    }
 }
 
 static void unlinks()
@@ -932,6 +1031,7 @@ int main(int count, char **words)
     greeting();
     bulk();
     orders();
+    configurations();
     unlinks();
     limits();
     scout();

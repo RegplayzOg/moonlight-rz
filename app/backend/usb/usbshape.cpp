@@ -10,6 +10,7 @@ static constexpr uint8_t DEVICE = 1;
 static constexpr uint8_t CONFIG = 2;
 static constexpr uint8_t INTERFACE = 4;
 static constexpr uint8_t ENDPOINT = 5;
+static constexpr uint8_t MASS_STORAGE = 8;
 
 static uint16_t little16(const uint8_t *from)
 {
@@ -49,6 +50,11 @@ bool UsbConfigShape::isochronous() const
         }
     }
     return false;
+}
+
+bool UsbConfigShape::storage() const
+{
+    return !interfaces.empty() && std::all_of(interfaces.begin(), interfaces.end(), [](const UsbInterfaceShape &one) { return one.type == MASS_STORAGE; });
 }
 
 const UsbConfigShape *UsbShape::config(int value) const

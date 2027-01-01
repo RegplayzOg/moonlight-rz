@@ -44,6 +44,13 @@ public:
     virtual int setSetting(uint8_t interface, uint8_t setting) = 0;
     virtual int unstall(uint8_t endpoint) = 0;
     virtual int reset() = 0;
+    virtual int renew() = 0;
+
+    bool used() const { return m_Used; }
+    void setUsed(bool used) { m_Used = used; }
+
+private:
+    bool m_Used = false;
 };
 
 class UsbfsPort : public UsbPort
@@ -77,6 +84,7 @@ public:
     int setSetting(uint8_t interface, uint8_t setting) override;
     int unstall(uint8_t endpoint) override;
     int reset() override;
+    int renew() override;
 
 private:
     explicit UsbfsPort(int fd);
